@@ -133,7 +133,7 @@ public sealed class TrayApp : ApplicationContext
         return k?.GetValue("MoniToolAgent") != null || Program.Run("schtasks", $"/Query /TN \"{TaskName}\"") == 0;
     }
 
-    static void SetAutostart(bool on, bool admin)
+    internal static void SetAutostart(bool on, bool admin)
     {
         using var k = Registry.CurrentUser.OpenSubKey(RunKey, true)!;
         k.DeleteValue("MoniToolAgent", false);

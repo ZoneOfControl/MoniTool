@@ -32,6 +32,24 @@ public static class Program
 
         ApplicationConfiguration.Initialize();
         var cfg = Config.Load();
+        // First run on a new PC: the exe moves out of Downloads into its own folder, then one UAC prompt so
+        // temperatures and fans work, the firewall opens without asking and the agent starts with Windows
+        // (elevated, via Task Scheduler). Saying "No" keeps it running without admin rights.
+        if (!cfg.SetupDone && cfg.Devices.Count == 0)
+        {
+            if (!IsAdmin() && !args.Contains("--elevated-restart"))
+            {
+                var exe = Install();
+                if (StartElevated(exe) || (exe != ExePath && StartPlain(exe)))
+                {
+                    mutex.ReleaseMutex();
+                    return;
+                }
+            }
+            cfg.SetupDone = true;
+            cfg.Save();
+            TrayApp.SetAutostart(true, IsAdmin());
+        }
         if (IsAdmin()) EnsureFirewall(cfg);
 
         using var sampler = new Sampler(cfg);
@@ -73,12 +91,47 @@ public static class Program
 
     public static void RestartElevated()
     {
+        if (StartElevated()) Application.Exit();
+    }
+
+    /// <summary>Starts an elevated copy of the agent; false when the user pressed "No" on UAC.</summary>
+    static bool StartElevated(string? exe = null)
+    {
         try
         {
-            Process.Start(new ProcessStartInfo(ExePath, "--elevated-restart " + UserDirs.Args) { UseShellExecute = true, Verb = "runas" });
-            Application.Exit();
+            Process.Start(new ProcessStartInfo(exe ?? ExePath, "--elevated-restart " + UserDirs.Args) { UseShellExecute = true, Verb = "runas" });
+            return true;
         }
-        catch { /* user pressed "No" on UAC */ }
+        catch { return false; }
+    }
+
+    static bool StartPlain(string exe)
+    {
+        try { Process.Start(new ProcessStartInfo(exe, "--elevated-restart " + UserDirs.Args) { UseShellExecute = false }); return true; }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Copies the agent to %LOCALAPPDATA%\Programs\MoniTool (where autostart and updates expect it to stay)
+    /// and returns that path; the current path when it already runs from there or the copy fails.
+    /// </summary>
+    static string Install()
+    {
+        try
+        {
+            var dir = Path.Combine(UserDirs.Local, "Programs", "MoniTool");
+            var target = Path.Combine(dir, "MoniToolAgent.exe");
+            if (string.Equals(Path.GetFullPath(ExePath), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) return ExePath;
+            Directory.CreateDirectory(dir);
+            File.Copy(ExePath, target, true);
+            Log.Write("installed to " + target);
+            return target;
+        }
+        catch (Exception e)
+        {
+            Log.Write("install: " + e.Message);
+            return ExePath;
+        }
     }
 
     /// <summary>Allows inbound TCP/UDP for this exe on private networks (needs admin, done once).</summary>

@@ -24,6 +24,8 @@ public sealed class Config
     public bool AllowControl { get; set; } = true;
     /// <summary>Check GitHub Releases for a newer agent and offer to install it.</summary>
     public bool CheckUpdates { get; set; } = true;
+    /// <summary>First-run setup (admin rights, firewall, autostart) was offered once.</summary>
+    public bool SetupDone { get; set; }
     public List<PairedDevice> Devices { get; set; } = new();
 
     static readonly string Dir = Path.Combine(UserDirs.Roaming, "MoniTool");

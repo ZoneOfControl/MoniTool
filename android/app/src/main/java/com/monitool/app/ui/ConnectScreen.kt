@@ -42,19 +42,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monitool.app.data.ConnState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import com.monitool.app.data.FoundPc
 import com.monitool.app.data.SavedPc
 
-/** Release page of the Windows agent: it has the .exe and the setup steps. */
-private const val AGENT_URL = "https://github.com/ZoneOfControl/MoniTool/releases/latest"
-private const val AGENT_URL_SHORT = "github.com/ZoneOfControl/MoniTool/releases/latest"
+/** Direct download of the newest Windows agent: opening it on the PC starts the download right away. */
+private const val AGENT_URL = "https://github.com/ZoneOfControl/MoniTool/releases/latest/download/MoniToolAgent.exe"
 
 /** Opens the system share sheet so the user can send the link to themselves and open it on the PC. */
 private fun shareAgentLink(context: Context) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, "MoniTool Agent для Windows")
-        putExtra(Intent.EXTRA_TEXT, "MoniTool Agent для Windows: $AGENT_URL")
+        putExtra(Intent.EXTRA_TEXT, "MoniTool Agent для Windows (відкрийте на компʼютері, файл завантажиться):\n$AGENT_URL")
     }
     context.startActivity(Intent.createChooser(send, "Надіслати посилання на ПК"))
 }
@@ -110,19 +112,23 @@ fun ConnectScreen(
             if (fresh.isEmpty() && !scanning) {
                 GlassCard(Modifier.fillMaxWidth()) { Column {
                     Text(
-                        "Нових ПК не знайдено.\n\n1. Встановіть і запустіть MoniTool Agent на компʼютері:",
+                        "Нових ПК не знайдено. Щоб підключити компʼютер:\n\n" +
+                            "1. Надішліть собі посилання на MoniTool Agent і відкрийте його на ПК з Windows:",
                         color = C.dim, fontSize = 14.sp, lineHeight = 20.sp,
                     )
-                    Text(AGENT_URL_SHORT, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(vertical = 6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("Поділитися", color = C.cpu, fontSize = 14.sp,
-                            modifier = Modifier.clickable { shareAgentLink(context) }.padding(vertical = 6.dp))
-                        Text("Скопіювати", color = C.cpu, fontSize = 14.sp,
-                            modifier = Modifier.clickable { copyAgentLink(context) }.padding(vertical = 6.dp))
+                    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Надіслати посилання", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(C.cpu).clickable { shareAgentLink(context) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp))
+                        Text("Скопіювати", color = C.cpu, fontSize = 15.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { copyAgentLink(context) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp))
                     }
                     Text(
-                        "2. Телефон і ПК мають бути в одній Wi-Fi мережі.\n3. Дозвольте агенту доступ у брандмауері Windows.",
+                        "2. Запустіть завантажений MoniToolAgent.exe. Якщо Windows покаже «Windows захистила ваш ПК» — " +
+                            "«Докладніше» → «Однаково запустити». На запит прав адміністратора натисніть «Так»: " +
+                            "без них не видно температур і вентиляторів.\n" +
+                            "3. Тримайте телефон у тій самій Wi-Fi мережі: ПК зʼявиться тут, введіть код з його екрана.",
                         color = C.dim, fontSize = 14.sp, lineHeight = 20.sp,
                     )
                 } }
