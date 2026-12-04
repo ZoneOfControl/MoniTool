@@ -24,8 +24,10 @@ gh release view $tag *> $null
 if ($LASTEXITCODE -eq 0) { throw "$tag already exists: bump the version" }
 
 Write-Host "== agent $agentVer"
+# a folder per version: the agent you are running from dist/ keeps its exe locked
+$agentOut = "$root/dist/agent-$agentVer"
 dotnet publish "$root/agent" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "$root/dist/agent"
+    -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $agentOut
 if ($LASTEXITCODE) { throw "agent build failed" }
 
 Write-Host "== phone $appVer"
@@ -36,7 +38,7 @@ New-Item -ItemType Directory -Force "$root/dist/phone" -ErrorAction Stop | Out-N
 Copy-Item "$root/android/app/build/outputs/apk/github/release/app-github-release.apk" "$root/dist/phone/MoniTool.apk" -Force -ErrorAction Stop
 
 Write-Host "== GitHub release $tag"
-$ghArgs = @($tag, "$root/dist/phone/MoniTool.apk", "$root/dist/agent/MoniToolAgent.exe",
+$ghArgs = @($tag, "$root/dist/phone/MoniTool.apk", "$agentOut/MoniToolAgent.exe",
     '--title', "MoniTool $appVer", '--notes', $Notes, '--target', (git -C $root rev-parse HEAD))
 if ($Draft) { $ghArgs += '--draft' }
 gh release create @ghArgs
