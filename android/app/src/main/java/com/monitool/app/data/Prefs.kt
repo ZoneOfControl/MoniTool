@@ -20,6 +20,8 @@ data class Settings(
     val keepScreenOn: Boolean = true,
     val fahrenheit: Boolean = false,
     val autoConnect: Boolean = true,
+    /** ask GitHub for a newer version (GitHub build only) */
+    val checkUpdates: Boolean = true,
     val skin: String = "GLASS",
     val bgMode: BgMode = BgMode.PC_WALLPAPER,
     /** 0..1 */
@@ -40,6 +42,16 @@ class Prefs(context: Context) {
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<Settings> = _settings
 
+    private val _layout = MutableStateFlow(Layout.parse(sp.getString("layout", null)) ?: Layout.default)
+    /** Home screen pages and their widgets. */
+    val layout: StateFlow<Layout> = _layout
+
+    fun updateLayout(f: (Layout) -> Layout) {
+        val l = f(_layout.value)
+        _layout.value = l
+        sp.edit().putString("layout", l.toJson()).apply()
+    }
+
     var lastPcId: String?
         get() = sp.getString("lastPc", null)
         set(v) = sp.edit().putString("lastPc", v).apply()
@@ -58,6 +70,7 @@ class Prefs(context: Context) {
             .putBoolean("keepOn", s.keepScreenOn)
             .putBoolean("fahr", s.fahrenheit)
             .putBoolean("autoConnect", s.autoConnect)
+            .putBoolean("checkUpdates", s.checkUpdates)
             .putString("skin", s.skin)
             .putString("bgMode", s.bgMode.name)
             .putFloat("bgBlur", s.bgBlur)
@@ -89,6 +102,7 @@ class Prefs(context: Context) {
         keepScreenOn = sp.getBoolean("keepOn", true),
         fahrenheit = sp.getBoolean("fahr", false),
         autoConnect = sp.getBoolean("autoConnect", true),
+        checkUpdates = sp.getBoolean("checkUpdates", true),
         skin = sp.getString("skin", "GLASS") ?: "GLASS",
         bgMode = runCatching { BgMode.valueOf(sp.getString("bgMode", null)!!) }.getOrDefault(BgMode.PC_WALLPAPER),
         bgBlur = sp.getFloat("bgBlur", 0.35f),

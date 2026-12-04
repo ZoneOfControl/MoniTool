@@ -23,8 +23,8 @@ import com.monitool.app.ui.BackgroundLayer
 import com.monitool.app.ui.Skins
 import com.monitool.app.ui.C
 import com.monitool.app.ui.ConnectScreen
-import com.monitool.app.ui.DashboardScreen
-import com.monitool.app.ui.RemoteScreen
+import com.monitool.app.ui.HomeScreen
+import com.monitool.app.ui.WidgetEnv
 import com.monitool.app.ui.SensorsScreen
 import com.monitool.app.ui.SettingsScreen
 
@@ -50,10 +50,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** On the remote, the phone's volume keys turn the PC's volume. */
+    override fun onResume() {
+        super.onResume()
+        vm.onResume()
+    }
+
+    /** On a page with the PC volume widget, the phone's volume keys turn the PC's volume. */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val k = event.keyCode
-        if (vm.screen.value == Screen.Remote && vm.client.deck.value?.allow == true &&
+        if (vm.screen.value == Screen.Dashboard && vm.volumePage.value && vm.client.deck.value?.allow == true &&
             (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
         ) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) vm.volumeStep(k == android.view.KeyEvent.KEYCODE_VOLUME_UP)
@@ -101,6 +106,9 @@ private fun App(vm: AppViewModel) {
         if (failed?.needsPairing == true) vm.go(Screen.Connect)
     }
 
+    val update by vm.update.collectAsStateWithLifecycle()
+    update?.let { com.monitool.app.ui.UpdateDialog(it, onUpdate = vm::startUpdate, onLater = vm::dismissUpdate) }
+
     when (screen) {
         Screen.Connect -> ConnectScreen(
             saved = pcs, found = found, scanning = scanning, lastError = failed,
@@ -109,15 +117,13 @@ private fun App(vm: AppViewModel) {
         )
         Screen.Dashboard -> {
             BackHandler { vm.leave() }
-            DashboardScreen(state, snap, hist, rtt, settings,
-                onSensors = { vm.go(Screen.Sensors) }, onSettings = { vm.go(Screen.Settings) }, onLeave = vm::leave,
-                onRemote = { vm.go(Screen.Remote) })
-        }
-        Screen.Remote -> {
-            BackHandler { vm.go(Screen.Dashboard) }
             val deck by vm.client.deck.collectAsStateWithLifecycle()
-            RemoteScreen(state, deck, settings, vm::image, vm.client::cmd,
-                onVolume = { v -> vm.client.optimisticVolume(v); vm.client.cmd("vol", "v" to v) }) { vm.go(Screen.Dashboard) }
+            val layout by vm.prefs.layout.collectAsStateWithLifecycle()
+            val env = WidgetEnv(state, snap, hist, rtt, settings, deck, vm::image, vm.client::cmd,
+                onVolume = { v -> vm.client.optimisticVolume(v); vm.client.cmd("vol", "v" to v) })
+            HomeScreen(env, layout, vm::updateLayout,
+                onSensors = { vm.go(Screen.Sensors) }, onSettings = { vm.go(Screen.Settings) }, onLeave = vm::leave,
+                onPage = vm::onPage)
         }
         Screen.Sensors -> {
             BackHandler { vm.go(Screen.Dashboard) }
@@ -125,7 +131,8 @@ private fun App(vm: AppViewModel) {
         }
         Screen.Settings -> {
             BackHandler { vm.go(Screen.Dashboard) }
-            SettingsScreen(settings, vm.pro.has(Feature.FAST_REFRESH), isPro,
+            val checking by vm.checking.collectAsStateWithLifecycle()
+            SettingsScreen(settings, vm.pro.has(Feature.FAST_REFRESH), isPro, checking, onCheckUpdate = { vm.checkUpdate(manual = true) },
                 onRate = vm::setRate, onChange = vm.prefs::updateSettings,
                 onPickImage = vm::setCustomBackground) { vm.go(Screen.Dashboard) }
         }

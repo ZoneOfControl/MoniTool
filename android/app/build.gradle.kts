@@ -11,6 +11,9 @@ val keystoreProps = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+// One place for the version: versionCode is derived (1.2.3 -> 10203), so every release only bumps this.
+val appVersion = "1.1.0"
+
 android {
     namespace = "com.monitool.app"
     compileSdk {
@@ -21,8 +24,16 @@ android {
         applicationId = "com.monitool.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersion.split(".").map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
+        versionName = appVersion
+    }
+
+    // github: the APK on GitHub Releases, updates itself from there (needs REQUEST_INSTALL_PACKAGES).
+    // play: the Google Play build, updated by Play only (Play forbids self-updating and that permission).
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") { dimension = "store"; buildConfigField("boolean", "SELF_UPDATE", "true") }
+        create("play") { dimension = "store"; buildConfigField("boolean", "SELF_UPDATE", "false") }
     }
 
     signingConfigs {
@@ -36,7 +47,9 @@ android {
 
     buildTypes {
         release {
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            // Without keystore.properties the release APK is signed with this PC's debug key, the same key
+            // as every APK published so far: Android installs an update only when the key matches.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

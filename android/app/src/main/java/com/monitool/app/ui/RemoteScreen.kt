@@ -100,93 +100,34 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-private typealias Send = (String, Array<out Pair<String, Any>>) -> Unit
+internal typealias Send = (String, Array<out Pair<String, Any>>) -> Unit
 
-/**
- * The remote: now playing, PC volume, taskbar apps, trackpad + keyboard, power.
- * Every control is drawn in the current skin's own material: brass knobs, neon segments, pixel blocks, chrome.
- */
+internal fun Send.go(a: String, vararg p: Pair<String, Any>) = this(a, p)
+
+/** Shown in place of a remote widget until the PC sends its state, or when control is off on the PC. */
 @Composable
-fun RemoteScreen(
-    state: ConnState, deck: DeckState?, settings: Settings,
-    loadImage: suspend (String) -> Bitmap?, cmd: Send, onVolume: (Double) -> Unit, onBack: () -> Unit,
-) {
-    val sk = Skins.of(settings.skin)
-    val send: (String, Array<out Pair<String, Any>>) -> Unit = cmd
-    CompositionLocalProvider(
-        LocalSkin provides sk,
-        LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontFamily = sk.font, color = sk.text),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp)) {
-            val landscape = maxWidth > maxHeight
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Header(state, onBack)
-                when {
-                    deck == null -> Centered("Чекаю на ПК…")
-                    !deck.allow -> Centered("Керування цим ПК вимкнено.\n\nНа ПК: значок MoniTool у треї → «Дозволити керування з телефона».")
-                    landscape -> Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(
-                            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            NowPlayingCard(deck.media, loadImage, send)
-                            VolumeCard(deck, onVolume, send)
-                            if (deck.pins.isNotEmpty()) PinsCard(deck.pins, loadImage, send)
-                            PowerCard(send)
-                        }
-                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TrackpadCard(send, Modifier.weight(1f).fillMaxWidth())
-                            KeysCard(send)
-                        }
-                    }
-                    else -> Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        NowPlayingCard(deck.media, loadImage, send)
-                        VolumeCard(deck, onVolume, send)
-                        if (deck.pins.isNotEmpty()) PinsCard(deck.pins, loadImage, send)
-                        TrackpadCard(send, Modifier.fillMaxWidth().height(280.dp))
-                        KeysCard(send)
-                        PowerCard(send)
-                    }
-                }
-            }
+internal fun DeckGate(deck: DeckState?, modifier: Modifier, content: @Composable (DeckState) -> Unit) {
+    val sk = LocalSkin.current
+    when {
+        deck == null -> SkinCard(modifier) {
+            Text("Чекаю на ПК…", color = sk.dim, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
         }
-    }
-}
-
-private fun Send.go(a: String, vararg p: Pair<String, Any>) = this(a, p)
-
-@Composable
-private fun Header(state: ConnState, onBack: () -> Unit) {
-    val sk = LocalSkin.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Пульт", style = sk.numStyle(26.sp))
-        Spacer(Modifier.width(10.dp))
-        Text((state as? ConnState.Connected)?.pc?.name ?: "", color = sk.dim, fontSize = 13.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Box(Modifier.clip(RoundedCornerShape(50)).background(sk.pillBg)) { Pill("Дашборд", sk.pillText, onBack) }
+        !deck.allow -> SkinCard(modifier) {
+            Text("Керування вимкнено на ПК:\nтрей → «Дозволити керування з телефона»", color = sk.dim, fontSize = 12.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
+        }
+        else -> content(deck)
     }
 }
 
 @Composable
-private fun Centered(text: String) {
-    val sk = LocalSkin.current
-    SkinCard(Modifier.fillMaxWidth()) {
-        Text(text, color = sk.dim, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
-    }
-}
-
-@Composable
-private fun CardLabel(text: String, modifier: Modifier = Modifier) {
+internal fun CardLabel(text: String, modifier: Modifier = Modifier) {
     Text(text.uppercase(), style = LocalSkin.current.labelStyle(), maxLines = 1, modifier = modifier)
 }
 
 /* =========================================================== skin buttons */
 
-private fun Skin.buttonShape(): Shape = when (id) {
+internal fun Skin.buttonShape(): Shape = when (id) {
     SkinId.GLASS -> RoundedCornerShape(16.dp)
     SkinId.CYBER -> CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp)
     SkinId.STEAM -> RoundedCornerShape(10.dp)
@@ -199,7 +140,7 @@ private fun Skin.buttonShape(): Shape = when (id) {
  * [accent] tints the border/glyph; [lit] marks a toggle that is on.
  */
 @Composable
-private fun SkinButton(
+internal fun SkinButton(
     modifier: Modifier = Modifier, accent: Color? = null, lit: Boolean = false, progress: Float = 0f,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
     onClick: (() -> Unit)? = null,
@@ -236,10 +177,10 @@ private fun SkinButton(
 
 /* =========================================================== glyphs */
 
-private enum class Glyph { PREV, PLAY, PAUSE, NEXT, SPEAKER, MUTED, ENTER, BACKSPACE }
+internal enum class Glyph { PREV, PLAY, PAUSE, NEXT, SPEAKER, MUTED, ENTER, BACKSPACE }
 
 @Composable
-private fun GlyphIcon(g: Glyph, color: Color, size: Dp = 22.dp) {
+internal fun GlyphIcon(g: Glyph, color: Color, size: Dp = 22.dp) {
     Canvas(Modifier.size(size)) { drawGlyph(g, color) }
 }
 
@@ -288,55 +229,90 @@ private fun DrawScope.drawGlyph(g: Glyph, c: Color) {
 }
 
 /** Glyph colour that reads on the skin's button face. */
-private fun Skin.glyphColor() = if (id == SkinId.RETRO) text else if (id == SkinId.STEAM) Color(0xFFF2D488) else text
+internal fun Skin.glyphColor() = if (id == SkinId.RETRO) text else if (id == SkinId.STEAM) Color(0xFFF2D488) else text
 
 /* =========================================================== now playing */
 
 @Composable
-private fun NowPlayingCard(m: NowPlaying?, loadImage: suspend (String) -> Bitmap?, send: Send) {
+internal fun NowPlayingCard(m: NowPlaying?, loadImage: suspend (String) -> Bitmap?, send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
     val art by produceState<Bitmap?>(null, m?.art) { value = m?.art?.let { loadImage(it) } }
     // the pixel skin gets its album art as 32×32 pixel art
     val shown = remember(art, sk.id) {
         art?.let { if (sk.id == SkinId.PIXEL) Bitmap.createScaledBitmap(it, 32, 32, true) else it }?.asImageBitmap()
     }
-    SkinCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(84.dp).clip(if (sk.id == SkinId.PIXEL) RectangleShape else RoundedCornerShape(12.dp))
-                        .background(sk.dim.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                        filterQuality = if (sk.id == SkinId.PIXEL) FilterQuality.None else FilterQuality.Medium)
-                    else GlyphIcon(Glyph.PLAY, sk.dim.copy(alpha = 0.5f), 30.dp)
+    val playing = m?.playing == true
+    val cover: @Composable (Dp) -> Unit = { size ->
+        Box(
+            Modifier.size(size).clip(if (sk.id == SkinId.PIXEL) RectangleShape else RoundedCornerShape(12.dp))
+                .background(sk.dim.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                filterQuality = if (sk.id == SkinId.PIXEL) FilterQuality.None else FilterQuality.Medium)
+            else GlyphIcon(Glyph.PLAY, sk.dim.copy(alpha = 0.5f), size * 0.36f)
+        }
+    }
+    val titles: @Composable (Modifier) -> Unit = { mod ->
+        Column(mod) {
+            CardLabel(m?.app?.ifEmpty { null } ?: "Зараз грає")
+            Text(m?.title ?: "Нічого не грає", style = sk.numStyle(17.sp).copy(shadow = null),
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!m?.artist.isNullOrEmpty()) Text(m!!.artist, color = sk.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    SkinCard(modifier) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val maxHeight = maxHeight; val maxWidth = maxWidth
+            when {
+                maxHeight < 80.dp -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    cover(maxHeight)
+                    Spacer(Modifier.width(10.dp))
+                    titles(Modifier.weight(1f))
+                    MediaButtons(playing, send, Modifier.width(150.dp), compact = true)
                 }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    CardLabel(m?.app?.ifEmpty { null } ?: "Зараз грає")
-                    Text(m?.title ?: "Нічого не грає", style = sk.numStyle(19.sp).copy(shadow = null),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (!m?.artist.isNullOrEmpty()) Text(m!!.artist, color = sk.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (m?.dur != null && m.dur > 0) {
-                Column {
-                    SkinBar(((m.pos ?: 0.0) / m.dur).toFloat(), sk.net)
-                    Row(Modifier.fillMaxWidth().padding(end = 12.dp)) {
-                        Text(mmss(m.pos), color = sk.dim, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                        Text(mmss(m.dur), color = sk.dim, fontSize = 11.sp)
+                maxWidth < 220.dp -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        cover(minOf(56.dp, maxHeight * 0.3f))
+                        Spacer(Modifier.width(8.dp))
+                        CardLabel(m?.app?.ifEmpty { null } ?: "Зараз грає", Modifier.weight(1f))
                     }
+                    Text(m?.title ?: "Нічого не грає", style = sk.numStyle(15.sp).copy(shadow = null), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    MediaButtons(playing, send, Modifier.fillMaxWidth(), compact = true)
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SkinButton(Modifier.weight(1f), onClick = { send.go("media", "k" to "prev") }) { GlyphIcon(Glyph.PREV, sk.glyphColor()) }
-                SkinButton(Modifier.weight(1.4f), accent = sk.net, lit = m?.playing == true, onClick = { send.go("media", "k" to "play") }) {
-                    GlyphIcon(if (m?.playing == true) Glyph.PAUSE else Glyph.PLAY, sk.glyphColor(), 26.dp)
+                else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        cover(minOf(maxHeight * 0.5f, 160.dp))
+                        Spacer(Modifier.width(14.dp))
+                        titles(Modifier.weight(1f))
+                    }
+                    if (m?.dur != null && m.dur > 0) {
+                        Column {
+                            SkinBar(((m.pos ?: 0.0) / m.dur).toFloat(), sk.net)
+                            Row(Modifier.fillMaxWidth().padding(end = 12.dp)) {
+                                Text(mmss(m.pos), color = sk.dim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                Text(mmss(m.dur), color = sk.dim, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    MediaButtons(playing, send, Modifier.fillMaxWidth())
                 }
-                SkinButton(Modifier.weight(1f), onClick = { send.go("media", "k" to "next") }) { GlyphIcon(Glyph.NEXT, sk.glyphColor()) }
             }
         }
+    }
+}
+
+/** ⏮ ⏯ ⏭ in the skin's buttons. */
+@Composable
+internal fun MediaButtons(playing: Boolean, send: Send, modifier: Modifier, compact: Boolean = false) {
+    val sk = LocalSkin.current
+    val g = if (compact) 18.dp else 22.dp
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+        SkinButton(Modifier.weight(1f), onClick = { send.go("media", "k" to "prev") }) { GlyphIcon(Glyph.PREV, sk.glyphColor(), g) }
+        SkinButton(Modifier.weight(1.4f), accent = sk.net, lit = playing, onClick = { send.go("media", "k" to "play") }) {
+            GlyphIcon(if (playing) Glyph.PAUSE else Glyph.PLAY, sk.glyphColor(), g + 4.dp)
+        }
+        SkinButton(Modifier.weight(1f), onClick = { send.go("media", "k" to "next") }) { GlyphIcon(Glyph.NEXT, sk.glyphColor(), g) }
     }
 }
 
@@ -348,7 +324,7 @@ private fun mmss(s: Double?): String {
 /* =========================================================== volume */
 
 @Composable
-private fun VolumeCard(deck: DeckState, onVolume: (Double) -> Unit, send: Send) {
+internal fun VolumeCard(deck: DeckState, onVolume: (Double) -> Unit, send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
     val vol = deck.vol ?: 0.0
     val haptic = LocalHapticFeedback.current
@@ -361,25 +337,29 @@ private fun VolumeCard(deck: DeckState, onVolume: (Double) -> Unit, send: Send) 
             onVolume(pct / 100.0)
         }
     }
-    SkinCard(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                CardLabel("Гучність ПК")
-                Text(if (deck.vol == null) "—" else "%.0f%%".format(vol * 100),
-                    style = sk.numStyle(30.sp).copy(color = if (deck.mute) sk.dim else sk.text))
-                Text(if (deck.mute) "звук вимкнено" else "кнопки гучності телефона теж працюють", color = sk.dim, fontSize = 10.sp)
-                if (sk.gauge != GaugeKind.DIAL) {
-                    Spacer(Modifier.height(8.dp))
-                    LinearVolume(vol.toFloat(), deck.mute, change, Modifier.fillMaxWidth().height(40.dp))
+    SkinCard(modifier) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val maxHeight = maxHeight; val maxWidth = maxWidth
+            val tall = maxHeight > 90.dp
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    CardLabel("Гучність ПК")
+                    Text(if (deck.vol == null) "—" else "%.0f%%".format(vol * 100),
+                        style = sk.numStyle(if (tall) 30.sp else 22.sp).copy(color = if (deck.mute) sk.dim else sk.text))
+                    if (tall && maxWidth > 260.dp) Text(if (deck.mute) "звук вимкнено" else "кнопки гучності телефона теж працюють", color = sk.dim, fontSize = 10.sp)
+                    if (sk.gauge != GaugeKind.DIAL) {
+                        Spacer(Modifier.height(4.dp))
+                        LinearVolume(vol.toFloat(), deck.mute, change, Modifier.fillMaxWidth().height(if (tall) 40.dp else 26.dp))
+                    }
                 }
-            }
-            if (sk.gauge == GaugeKind.DIAL) {
+                if (sk.gauge == GaugeKind.DIAL) {
+                    Spacer(Modifier.width(6.dp))
+                    VolumeKnob(vol.toFloat(), deck.mute, change, Modifier.size(minOf(maxHeight, 140.dp, maxWidth * 0.45f)))
+                }
                 Spacer(Modifier.width(8.dp))
-                VolumeKnob(vol.toFloat(), deck.mute, change, Modifier.size(132.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            SkinButton(accent = sk.warn, lit = deck.mute, onClick = { send.go("mute") }) {
-                GlyphIcon(if (deck.mute) Glyph.MUTED else Glyph.SPEAKER, if (deck.mute) sk.warn else sk.glyphColor(), 24.dp)
+                SkinButton(accent = sk.warn, lit = deck.mute, onClick = { send.go("mute") }) {
+                    GlyphIcon(if (deck.mute) Glyph.MUTED else Glyph.SPEAKER, if (deck.mute) sk.warn else sk.glyphColor(), 22.dp)
+                }
             }
         }
     }
@@ -469,13 +449,13 @@ private fun VolumeKnob(v: Float, muted: Boolean, onChange: (Float) -> Unit, modi
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PinsCard(pins: List<Pin>, loadImage: suspend (String) -> Bitmap?, send: Send) {
+internal fun PinsCard(pins: List<Pin>, loadImage: suspend (String) -> Bitmap?, send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
     val haptic = LocalHapticFeedback.current
-    SkinCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SkinCard(modifier) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardLabel("Програми з панелі задач")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 pins.forEach { p ->
                     val icon by produceState<Bitmap?>(null, p.icon) { value = p.icon?.let { loadImage(it) } }
                     var flash by remember { mutableStateOf(0) }
@@ -513,7 +493,7 @@ private fun PinsCard(pins: List<Pin>, loadImage: suspend (String) -> Bitmap?, se
  * two-finger drag = scroll, hold still for half a second then drag = drag & drop.
  */
 @Composable
-private fun TrackpadCard(send: Send, modifier: Modifier) {
+internal fun TrackpadCard(send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
     val haptic = LocalHapticFeedback.current
     val slop = LocalViewConfiguration.current.touchSlop
@@ -616,21 +596,21 @@ private val HOTKEYS = listOf(
     "Esc" to "esc", "Пробіл" to "space", "F11" to "f11", "←" to "left", "→" to "right", "↑" to "up", "↓" to "down",
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+/** A text line typed on the PC as Unicode; ⌫ and ↵ act on the PC when the line is empty. */
 @Composable
-private fun KeysCard(send: Send) {
+internal fun KeyboardCard(send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
     var text by remember { mutableStateOf("") }
     val submit = { if (text.isNotEmpty()) { send.go("text", "s" to text); text = "" } }
-    SkinCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SkinCard(modifier) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
             CardLabel("Клавіатура")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.weight(1f).clip(sk.buttonShape()).background(sk.dim.copy(alpha = 0.12f))
                         .border(1.dp, sk.dim.copy(alpha = 0.4f), sk.buttonShape()).padding(horizontal = 12.dp, vertical = 11.dp),
                 ) {
-                    if (text.isEmpty()) Text("Надрукувати на ПК…", color = sk.dim, fontSize = 15.sp)
+                    if (text.isEmpty()) Text("Надрукувати на ПК…", color = sk.dim, fontSize = 15.sp, maxLines = 1)
                     BasicTextField(
                         text, { text = it }, Modifier.fillMaxWidth(),
                         textStyle = LocalTextStyle.current.copy(fontSize = 15.sp, color = sk.text),
@@ -646,7 +626,21 @@ private fun KeysCard(send: Send) {
                     GlyphIcon(Glyph.ENTER, sk.glyphColor(), 20.dp)
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun HotkeysCard(send: Send, modifier: Modifier) {
+    val sk = LocalSkin.current
+    SkinCard(modifier) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardLabel("Гарячі клавіші")
+            FlowRow(
+                Modifier.verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 HOTKEYS.forEach { (label, keys) ->
                     SkinButton(onClick = { send.go("keys", "k" to keys) }) { Text(label, fontSize = 13.sp, color = sk.glyphColor()) }
                 }
@@ -669,15 +663,15 @@ private val POWER = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PowerCard(send: Send) {
+internal fun PowerCard(send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
-    SkinCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SkinCard(modifier) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
                 CardLabel("Живлення", Modifier.weight(1f))
                 Text("сон і вимкнення — утримуйте", color = sk.dim, fontSize = 10.sp)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 POWER.forEach { p ->
                     if (p.hold) HoldButton(p.label, if (p.key == "sleep") sk.gpu else sk.warn) { send.go("power", "k" to p.key) }
                     else SkinButton(onClick = { send.go("power", "k" to p.key) }) { Text(p.label, fontSize = 13.sp, color = sk.glyphColor()) }

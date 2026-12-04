@@ -15,7 +15,7 @@ public sealed class TrayApp : ApplicationContext
     const string TaskName = "MoniTool Agent";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    public TrayApp(Config cfg, Server server, Sampler sampler, bool showPairing)
+    public TrayApp(Config cfg, Server server, Sampler sampler, Updater updater, bool showPairing, bool justUpdated)
     {
         _cfg = cfg;
         _server = server;
@@ -41,6 +41,12 @@ public sealed class TrayApp : ApplicationContext
                     MessageBoxButtons.YesNo) == DialogResult.Yes) _cfg.ForgetAll();
         });
         menu.Items.Add(new ToolStripSeparator());
+        _updateItem = new ToolStripMenuItem("Перевірити оновлення", null, async (_, _) => await CheckNow());
+        menu.Items.Add(_updateItem);
+        var notify = new ToolStripMenuItem("Повідомляти про нові версії") { Checked = cfg.CheckUpdates, CheckOnClick = true };
+        notify.CheckedChanged += (_, _) => { _cfg.CheckUpdates = notify.Checked; _cfg.Save(); };
+        menu.Items.Add(notify);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Вийти", null, (_, _) => ExitThread());
 
         _icon = new NotifyIcon
@@ -63,6 +69,40 @@ public sealed class TrayApp : ApplicationContext
             _icon.ShowBalloonTip(5000, "MoniTool Agent працює",
                 "Без прав адміністратора частина температур недоступна. Меню в треї → «Перезапустити від адміністратора».", ToolTipIcon.Info);
         if (showPairing) _ui.Post(_ => ShowPairing(), null);
+
+        updater.Available += r => _ui.Post(_ => OfferUpdate(r, quiet: true), null);
+        _icon.BalloonTipClicked += (_, _) => { if (_offered != null) OfferUpdate(_offered, quiet: false); };
+        if (justUpdated)
+            _icon.ShowBalloonTip(4000, "MoniTool оновлено", $"Версія {Program.Version}. Телефони підключаться самі.", ToolTipIcon.Info);
+    }
+
+    /* ---- updates ---- */
+
+    readonly ToolStripMenuItem _updateItem;
+    Updater.Release? _offered;
+    UpdateForm? _updateForm;
+
+    /// <summary>Shows the update window; [quiet] = found by the background check, so it does not take focus.</summary>
+    void OfferUpdate(Updater.Release r, bool quiet)
+    {
+        _offered = r;
+        _updateItem.Text = $"Оновити до {r.Version}…";
+        _updateItem.Font = new Font(_updateItem.Font, FontStyle.Bold);
+        if (_updateForm is { IsDisposed: false }) { if (!quiet) _updateForm.Activate(); return; }
+        _updateForm = new UpdateForm(r, quiet);
+        _updateForm.Show();
+    }
+
+    async Task CheckNow()
+    {
+        if (_offered != null) { OfferUpdate(_offered, quiet: false); return; }
+        _updateItem.Enabled = false;
+        _updateItem.Text = "Перевіряю…";
+        var r = await Updater.CheckAsync();
+        _updateItem.Enabled = true;
+        _updateItem.Text = "Перевірити оновлення";
+        if (r != null) OfferUpdate(r, quiet: false);
+        else MessageBox.Show($"У вас остання версія {Program.Version} (або GitHub зараз недоступний).", "MoniTool");
     }
 
     static Icon LoadIcon()

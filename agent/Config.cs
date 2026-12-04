@@ -22,6 +22,8 @@ public sealed class Config
     public bool FirewallRuleAdded { get; set; }
     /// <summary>Paired phones may control this PC (media, volume, mouse, keyboard, taskbar apps, power).</summary>
     public bool AllowControl { get; set; } = true;
+    /// <summary>Check GitHub Releases for a newer agent and offer to install it.</summary>
+    public bool CheckUpdates { get; set; } = true;
     public List<PairedDevice> Devices { get; set; } = new();
 
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MoniTool");

@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-enum class Screen { Connect, Dashboard, Sensors, Settings, Remote }
+enum class Screen { Connect, Dashboard, Sensors, Settings }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
@@ -115,15 +115,127 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val last = prefs.pcs.value.firstOrNull { it.id == prefs.lastPcId }
         if (last != null && prefs.settings.value.autoConnect) open(last)
         scan()
+        if (BuildConfig.SELF_UPDATE) {
+            com.monitool.app.data.Updater.cleanup(app)
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(3_000) // let the connection come up first
+                while (true) {
+                    if (prefs.settings.value.checkUpdates) checkUpdate()
+                    kotlinx.coroutines.delay(6 * 3600_000L)
+                }
+            }
+        }
     }
 
     fun go(s: Screen) {
         _screen.value = s
         client.setSensors(s == Screen.Sensors)
-        client.setDeck(s == Screen.Remote)
+        syncDeck()
     }
 
-    /** Phone volume keys on the remote screen step the PC volume by 4 %. */
+    /** Remote state is streamed only while the home screen is open and some page has a remote widget. */
+    private fun syncDeck() = client.setDeck(_screen.value == Screen.Dashboard && prefs.layout.value.usesDeck())
+
+    fun updateLayout(f: (com.monitool.app.data.Layout) -> com.monitool.app.data.Layout) {
+        prefs.updateLayout(f)
+        syncDeck()
+    }
+
+    /** True while the visible page has the PC volume widget: then the phone's volume keys drive the PC. */
+    private val _volumePage = MutableStateFlow(false)
+    val volumePage: StateFlow<Boolean> = _volumePage
+    fun onPage(p: com.monitool.app.data.Page?) {
+        _volumePage.value = p?.widgets?.any { it.type == com.monitool.app.data.WidgetType.VOLUME } == true
+    }
+
+    /* ---- self-update (GitHub build) ---- */
+
+    sealed interface Update {
+        val release: com.monitool.app.data.Release
+        data class Available(override val release: com.monitool.app.data.Release) : Update
+        data class Downloading(override val release: com.monitool.app.data.Release, val progress: Float) : Update
+        data class Ready(override val release: com.monitool.app.data.Release, val file: java.io.File) : Update
+        data class Failed(override val release: com.monitool.app.data.Release, val message: String) : Update
+    }
+
+    /** What the update dialog shows; null = no dialog. */
+    private val _update = MutableStateFlow<Update?>(null)
+    val update: StateFlow<Update?> = _update
+    private val _checking = MutableStateFlow(false)
+    val checking: StateFlow<Boolean> = _checking
+    private val dismissed = mutableSetOf<String>()
+    private var downloadJob: kotlinx.coroutines.Job? = null
+
+    /** [manual] from Settings: shows the dialog even for a version put off earlier and reports "up to date". */
+    fun checkUpdate(manual: Boolean = false) {
+        if (!BuildConfig.SELF_UPDATE || _checking.value || _update.value is Update.Downloading) return
+        viewModelScope.launch {
+            _checking.value = true
+            val r = com.monitool.app.data.Updater.latest()
+            _checking.value = false
+            when {
+                r == null -> if (manual) toast("Не вдалося перевірити: немає звʼязку з GitHub")
+                !com.monitool.app.data.Updater.isNewer(r.version, BuildConfig.VERSION_NAME) ->
+                    if (manual) toast("У вас остання версія ${BuildConfig.VERSION_NAME}")
+                manual || r.version !in dismissed -> if (_update.value?.release?.version != r.version) _update.value = Update.Available(r)
+            }
+        }
+    }
+
+    /** «Оновити» in the dialog: download, then the system installer. */
+    fun startUpdate() {
+        val u = _update.value ?: return
+        val app = getApplication<Application>()
+        if (u is Update.Ready) { install(u.file); return }
+        if (u is Update.Downloading) return
+        downloadJob = viewModelScope.launch {
+            _update.value = Update.Downloading(u.release, 0f)
+            runCatching {
+                com.monitool.app.data.Updater.download(app, u.release) { p ->
+                    val cur = _update.value
+                    if (cur is Update.Downloading && p - cur.progress >= 0.01f) _update.value = cur.copy(progress = p)
+                }
+            }.onSuccess { f ->
+                _update.value = Update.Ready(u.release, f)
+                install(f)
+            }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) return@launch
+                _update.value = Update.Failed(u.release, "Не вдалося завантажити: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun install(f: java.io.File) {
+        val app = getApplication<Application>()
+        if (!com.monitool.app.data.Updater.canInstall(app)) {
+            toast("Увімкніть «Дозволити з цього джерела» і поверніться: встановлення почнеться саме")
+            installWhenAllowed = true
+            com.monitool.app.data.Updater.askInstallPermission(app)
+            return
+        }
+        installWhenAllowed = false
+        com.monitool.app.data.Updater.install(app, f)
+    }
+
+    private var installWhenAllowed = false
+
+    /** Called when the app comes back to the screen, e.g. from the "install unknown apps" setting. */
+    fun onResume() {
+        val u = _update.value
+        if (installWhenAllowed && u is Update.Ready && com.monitool.app.data.Updater.canInstall(getApplication())) install(u.file)
+    }
+
+    /** «Пізніше»: hide the dialog until the next launch (or a newer version). */
+    fun dismissUpdate() {
+        _update.value?.let { dismissed += it.release.version }
+        downloadJob?.cancel()
+        installWhenAllowed = false
+        _update.value = null
+    }
+
+    private fun toast(s: String) = android.widget.Toast.makeText(getApplication(), s, android.widget.Toast.LENGTH_SHORT).show()
+
+    /** Phone volume keys step the PC volume by 4 %. */
     fun volumeStep(up: Boolean) {
         val v = client.deck.value?.vol ?: return
         val nv = ((v + if (up) 0.04 else -0.04).coerceIn(0.0, 1.0) * 100).let { Math.round(it) / 100.0 }

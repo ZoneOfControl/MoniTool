@@ -8,20 +8,23 @@ namespace MoniTool.Agent;
 
 public static class Program
 {
-    public const string Version = "1.0.0";
+    /// <summary>From &lt;Version&gt; in the .csproj, the only place to bump it.</summary>
+    public static readonly string Version = typeof(Program).Assembly.GetName().Version!.ToString(3);
 
     [STAThread]
     static void Main(string[] args)
     {
+        if (Updater.HandleApply(args)) return; // this process is a downloaded update installing itself
+
         using var mutex = new Mutex(true, @"Global\MoniToolAgent", out var first);
         if (!first)
         {
-            if (!args.Contains("--elevated-restart"))
+            if (!args.Contains("--elevated-restart") && !args.Contains("--updated"))
             {
                 MessageBox.Show("MoniTool Agent вже працює (значок у треї біля годинника).", "MoniTool");
                 return;
             }
-            // elevated restart: wait for the old instance to exit
+            // elevated restart or update: wait for the old instance to exit
             try { if (!mutex.WaitOne(TimeSpan.FromSeconds(10))) return; }
             catch (AbandonedMutexException) { /* old instance exited: we own it now */ }
         }
@@ -32,6 +35,7 @@ public static class Program
 
         using var sampler = new Sampler(cfg);
         using var deck = new Deck(cfg);
+        using var updater = new Updater(cfg);
         var server = new Server(cfg, sampler, deck);
         try { server.StartAsync().GetAwaiter().GetResult(); }
         catch (Exception e)
@@ -41,7 +45,8 @@ public static class Program
             return;
         }
 
-        using var tray = new TrayApp(cfg, server, sampler, showPairing: args.Contains("--pair") || cfg.Devices.Count == 0);
+        using var tray = new TrayApp(cfg, server, sampler, updater, showPairing: args.Contains("--pair") || cfg.Devices.Count == 0,
+            justUpdated: args.Contains("--updated"));
         Application.Run(tray);
         server.DisposeAsync().AsTask().Wait(2000);
     }

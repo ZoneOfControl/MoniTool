@@ -57,79 +57,15 @@ import java.util.Locale
 private val uk = Locale.forLanguageTag("uk")
 
 @Composable
-fun DashboardScreen(
-    state: ConnState, snap: Snapshot?, hist: History, rtt: Double?, settings: Settings,
-    onSensors: () -> Unit, onSettings: () -> Unit, onLeave: () -> Unit, onRemote: () -> Unit,
-) {
-    val sk = Skins.of(settings.skin)
-    var controls by remember { mutableStateOf(true) }
-    LaunchedEffect(controls) { if (controls) { delay(4000); controls = false } }
-
-    CompositionLocalProvider(
-        LocalSkin provides sk,
-        LocalTextStyle provides TextStyle(fontFamily = sk.font, color = sk.text),
-    ) {
-        BoxWithConstraints(
-            Modifier.fillMaxSize()
-                .clickable(remember { MutableInteractionSource() }, null) { controls = !controls }
-                .safeDrawingPadding()
-                .padding(10.dp),
-        ) {
-            val landscape = maxWidth > maxHeight
-            val gap = 10.dp
-            if (landscape) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    Row(Modifier.weight(1.35f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        ClockCard(state, snap, rtt, Modifier.weight(1f).fillMaxHeight())
-                        TempsCard(snap, settings, Modifier.weight(1f).fillMaxHeight())
-                    }
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        CpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
-                        GpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
-                        RamCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
-                        NetCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    ClockCard(state, snap, rtt, Modifier.weight(1.2f).fillMaxWidth())
-                    TempsCard(snap, settings, Modifier.weight(1f).fillMaxWidth())
-                    Row(Modifier.weight(1.1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        CpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
-                        GpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
-                    }
-                    Row(Modifier.weight(1.1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        RamCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
-                        NetCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-            }
-
-            AnimatedVisibility(controls, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).background(sk.pillBg).padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Pill("Пульт", sk.pillText, onRemote)
-                    Pill("Датчики", sk.pillText, onSensors)
-                    Pill("Налаштування", sk.pillText, onSettings)
-                    Pill("Інший ПК", sk.pillText, onLeave)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun Pill(text: String, color: Color = Color.White, onClick: () -> Unit) {
     Text(
-        text, color = color, fontSize = 14.sp,
-        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        text, color = color, fontSize = 13.sp, maxLines = 1, softWrap = false,
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 7.dp),
     )
 }
 
 @Composable
-private fun Label(text: String, modifier: Modifier = Modifier, color: Color? = null) {
+internal fun Label(text: String, modifier: Modifier = Modifier, color: Color? = null) {
     val sk = LocalSkin.current
     Text(text.uppercase(), style = sk.labelStyle().let { if (color != null) it.copy(color = color, fontWeight = FontWeight.Bold) else it },
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
@@ -138,7 +74,7 @@ private fun Label(text: String, modifier: Modifier = Modifier, color: Color? = n
 /* ---------------- clock ---------------- */
 
 @Composable
-private fun ClockCard(state: ConnState, snap: Snapshot?, rtt: Double?, modifier: Modifier) {
+internal fun ClockCard(state: ConnState, snap: Snapshot?, rtt: Double?, modifier: Modifier) {
     val sk = LocalSkin.current
     val now by produceState(LocalDateTime.now()) {
         while (true) { value = LocalDateTime.now(); delay(1000L - System.currentTimeMillis() % 1000) }
@@ -193,7 +129,7 @@ private fun ClockCard(state: ConnState, snap: Snapshot?, rtt: Double?, modifier:
 }
 
 @Composable
-private fun Stat(k: String, v: String, sub: String?) {
+internal fun Stat(k: String, v: String, sub: String?) {
     val sk = LocalSkin.current
     Column {
         Label(k)
@@ -205,7 +141,7 @@ private fun Stat(k: String, v: String, sub: String?) {
 /* ---------------- temperatures / system ---------------- */
 
 @Composable
-private fun TempsCard(snap: Snapshot?, s: Settings, modifier: Modifier) {
+internal fun TempsCard(snap: Snapshot?, s: Settings, modifier: Modifier) {
     val sk = LocalSkin.current
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -256,7 +192,7 @@ private fun TempTile(label: String, c: Double?, s: Settings, color: Color, modif
  * [fraction] 0..1 drives dials and neon bars; [series] the history graph.
  */
 @Composable
-private fun MetricCard(
+internal fun MetricCard(
     label: String, right: String, color: Color, value: String, unit: String, sub: String,
     fraction: Float, series: List<Float>, modifier: Modifier,
     max: Float? = 100f, second: List<Float>? = null, dialLabels: List<String> = listOf("0", "50", "100"),
@@ -309,7 +245,7 @@ private fun MetricCard(
 private fun pct(v: Double?) = ((v ?: 0.0) / 100.0).toFloat()
 
 @Composable
-private fun CpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
+internal fun CpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
     val sk = LocalSkin.current
     val c = snap?.cpu
     MetricCard(
@@ -322,7 +258,7 @@ private fun CpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
 }
 
 @Composable
-private fun GpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
+internal fun GpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
     val sk = LocalSkin.current
     val g = snap?.gpus?.firstOrNull()
     MetricCard(
@@ -337,7 +273,7 @@ private fun GpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
 }
 
 @Composable
-private fun RamCard(snap: Snapshot?, h: History, m: Modifier) {
+internal fun RamCard(snap: Snapshot?, h: History, m: Modifier) {
     val sk = LocalSkin.current
     val r = snap?.ram
     MetricCard(
@@ -349,7 +285,7 @@ private fun RamCard(snap: Snapshot?, h: History, m: Modifier) {
 }
 
 @Composable
-private fun NetCard(snap: Snapshot?, h: History, m: Modifier) {
+internal fun NetCard(snap: Snapshot?, h: History, m: Modifier) {
     val sk = LocalSkin.current
     val n = snap?.net
     val (v, u) = speed(n?.down ?: 0.0)

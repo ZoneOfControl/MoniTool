@@ -45,7 +45,7 @@ import com.monitool.app.data.Settings
 
 @Composable
 fun SettingsScreen(
-    s: Settings, fastAllowed: Boolean, isPro: Boolean,
+    s: Settings, fastAllowed: Boolean, isPro: Boolean, checking: Boolean, onCheckUpdate: () -> Unit,
     onRate: (Int) -> Unit, onChange: ((Settings) -> Settings) -> Unit,
     onPickImage: (android.net.Uri) -> Unit, onBack: () -> Unit,
 ) {
@@ -129,8 +129,17 @@ fun SettingsScreen(
             }
             GlassCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("MoniTool ${BuildConfig.VERSION_NAME}" + if (isPro) " · Pro" else "", color = Color.White)
-                    Text("Дані передаються лише між телефоном і вашим ПК у локальній мережі. Додаток нічого не надсилає в інтернет.",
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("MoniTool ${BuildConfig.VERSION_NAME}" + if (isPro) " · Pro" else "", color = Color.White, modifier = Modifier.weight(1f))
+                        if (BuildConfig.SELF_UPDATE) Text(
+                            if (checking) "Перевіряю…" else "Перевірити оновлення", color = C.cpu, fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(!checking, onClick = onCheckUpdate).padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (BuildConfig.SELF_UPDATE) Toggle("Повідомляти про нові версії", s.checkUpdates) { v -> onChange { it.copy(checkUpdates = v) } }
+                    Text(
+                        "Показники й керування передаються лише між телефоном і вашим ПК у локальній мережі." +
+                            if (BuildConfig.SELF_UPDATE) " В інтернет додаток звертається тільки до GitHub, щоб дізнатися про нову версію (можна вимкнути вище)." else "",
                         color = C.dim, fontSize = 13.sp)
                 }
             }
