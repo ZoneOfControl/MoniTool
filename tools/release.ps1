@@ -10,7 +10,9 @@ param(
     [Parameter(Mandatory)][string]$Notes,
     [switch]$Draft
 )
-$ErrorActionPreference = 'Stop'
+# Native tools write progress to stderr, which Windows PowerShell turns into errors under 'Stop':
+# exit codes are checked by hand instead.
+$ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
 
 $agentVer = ([xml](Get-Content "$root/agent/MoniTool.Agent.csproj")).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
@@ -18,7 +20,7 @@ $appVer = (Select-String -Path "$root/android/app/build.gradle.kts" -Pattern 'va
 if ($agentVer -ne $appVer) { throw "Versions differ: agent $agentVer, app $appVer" }
 $tag = "v$appVer"
 if (git -C $root status --porcelain) { throw "Commit your changes first: the release is built from the pushed commit" }
-gh release view $tag 2>$null | Out-Null
+gh release view $tag *> $null
 if ($LASTEXITCODE -eq 0) { throw "$tag already exists: bump the version" }
 
 Write-Host "== agent $agentVer"
@@ -30,8 +32,8 @@ Write-Host "== phone $appVer"
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr" }
 Push-Location "$root/android"
 try { ./gradlew.bat assembleGithubRelease -q; if ($LASTEXITCODE) { throw "app build failed" } } finally { Pop-Location }
-New-Item -ItemType Directory -Force "$root/dist/phone" | Out-Null
-Copy-Item "$root/android/app/build/outputs/apk/github/release/app-github-release.apk" "$root/dist/phone/MoniTool.apk" -Force
+New-Item -ItemType Directory -Force "$root/dist/phone" -ErrorAction Stop | Out-Null
+Copy-Item "$root/android/app/build/outputs/apk/github/release/app-github-release.apk" "$root/dist/phone/MoniTool.apk" -Force -ErrorAction Stop
 
 Write-Host "== GitHub release $tag"
 $ghArgs = @($tag, "$root/dist/phone/MoniTool.apk", "$root/dist/agent/MoniToolAgent.exe",
