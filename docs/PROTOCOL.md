@@ -6,7 +6,7 @@ Agent (Windows) ⇄ App (Android), same LAN.
 Phone broadcasts the ASCII string `MONITOOL_DISCOVER_V1` to `255.255.255.255:47801`.
 Agent answers (unicast) with JSON:
 ```json
-{"app":"monitool","v":1,"id":"<agent guid>","name":"LenovoLOQ","port":47800,"ver":"1.0.0"}
+{"app":"monitool","v":1,"id":"<agent guid>","name":"MY-PC","port":47800,"ver":"1.0.0"}
 ```
 
 ## Session — WebSocket `ws://<pc>:47800/ws`
