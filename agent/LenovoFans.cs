@@ -18,20 +18,25 @@ sealed class LenovoFans
     DateTime _next;
     List<(string Name, double Rpm)> _last = [];
 
+    /// <summary>What happened, for /diag.</summary>
+    public string Status { get; private set; } = "not tried";
+
     public LenovoFans(bool admin)
     {
-        if (!admin) { _dead = true; return; }
+        if (!admin) { _dead = true; Status = "skipped: not admin"; return; }
         try
         {
             using var search = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM LENOVO_GAMEZONE_DATA");
             _gz = search.Get().Cast<ManagementObject>().FirstOrDefault();
-            if (_gz == null) { _dead = true; Log.Write("Lenovo GameZone: no instance"); return; }
+            if (_gz == null) { _dead = true; Status = "no instance"; Log.Write("Lenovo GameZone: no instance"); return; }
             _count = Math.Clamp(Call("GetFanCount") ?? 2, 1, 2);
+            Status = $"{_count} fan(s)";
             Log.Write($"Lenovo GameZone: {_count} fan(s)");
         }
         catch (Exception e)
         {
             _dead = true;
+            Status = "error: " + e.Message;
             Log.Write(e is ManagementException { ErrorCode: ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace }
                 ? "Lenovo GameZone: not available on this PC" : "Lenovo GameZone: " + e.Message);
         }
@@ -50,11 +55,13 @@ sealed class LenovoFans
                     fans.Add((_count == 1 ? "Вентилятор" : i == 1 ? "Вентилятор CPU" : "Вентилятор GPU", rpm));
             if (_last.Count == 0 && fans.Count > 0) Log.Write("Lenovo GameZone fans: " + string.Join(", ", fans.Select(f => $"{f.Item1} {f.Item2}")));
             _last = fans;
+            Status = $"{_count} fan(s): " + string.Join(", ", fans.Select(f => $"{f.Item2:0}"));
         }
         catch (Exception e)
         {
             _dead = true;
             _last = [];
+            Status = "read failed: " + e.Message;
             Log.Write("Lenovo GameZone read failed, giving up: " + e.Message);
         }
         return _last;

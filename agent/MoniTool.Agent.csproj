@@ -11,7 +11,7 @@
     <AssemblyName>MoniToolAgent</AssemblyName>
     <RootNamespace>MoniTool.Agent</RootNamespace>
     <Product>MoniTool Agent</Product>
-    <Version>1.1.4</Version>
+    <Version>1.1.5</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>

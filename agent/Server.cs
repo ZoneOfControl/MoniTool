@@ -54,6 +54,18 @@ public sealed class Server : IAsyncDisposable
         _app = b.Build();
         _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
         _app.MapGet("/", () => Results.Text($"MoniTool Agent {Program.Version} — open the MoniTool app on your phone."));
+        // troubleshooting, only from this PC: which account and folders the agent really runs with
+        _app.MapGet("/diag", (HttpContext ctx) =>
+        {
+            if (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip)) return Results.NotFound();
+            using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return Results.Text(string.Join(Environment.NewLine,
+                $"version {Program.Version}", $"user {me.Name}", $"admin {Program.IsAdmin()}",
+                $"roaming {UserDirs.Roaming}", $"local {UserDirs.Local}",
+                $"profile {Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)}",
+                $"args {string.Join(' ', Environment.GetCommandLineArgs().Skip(1))}",
+                $"fans {_sampler.FanSource}"));
+        });
         _app.MapGet("/img/{id}", (string id, HttpContext ctx) =>
         {
             var auth = ctx.Request.Headers.Authorization.ToString();

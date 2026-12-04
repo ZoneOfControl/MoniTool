@@ -29,6 +29,8 @@ public sealed class Sampler : IDisposable
     public event Action? Updated;
     public bool IsAdmin { get; } = Program.IsAdmin();
     readonly LenovoFans _lenovo;
+    public string FanSource => $"lhm {_lhmFans}, lenovo {_lenovo.Status}";
+    int _lhmFans;
 
     long _rx, _tx; long _netTicks;
 
@@ -73,6 +75,7 @@ public sealed class Sampler : IDisposable
         var fans = all.SelectMany(h => h.Sensors)
             .Where(s => s.SensorType == SensorType.Fan && s.Value is > 0 && s.Hardware.HardwareType is not (HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel))
             .Select(s => new FanInfo(s.Name, R(s.Value)!.Value)).ToList();
+        _lhmFans = fans.Count;
         return fans.Count > 0 ? fans : _lenovo.Read().Select(f => new FanInfo(f.Name, f.Rpm)).ToList();
     }
 
