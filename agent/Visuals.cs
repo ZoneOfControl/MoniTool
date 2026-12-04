@@ -130,7 +130,7 @@ public sealed class VisualsWatcher : IDisposable
         var path = sb.ToString();
         // slideshow / Spotlight: Windows keeps the current picture in TranscodedWallpaper
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper");
+            path = Path.Combine(UserDirs.Roaming, @"Microsoft\Windows\Themes\TranscodedWallpaper");
         if (!File.Exists(path)) { WallpaperId = null; return; }
 
         var fi = new FileInfo(path);

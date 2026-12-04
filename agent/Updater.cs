@@ -20,7 +20,7 @@ public sealed class Updater : IDisposable
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
     static Updater() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MoniTool-Agent");
 
-    static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoniTool", "update");
+    static string Dir => Path.Combine(UserDirs.Local, "MoniTool", "update");
 
     readonly Config _cfg;
     readonly CancellationTokenSource _cts = new();
@@ -136,7 +136,7 @@ public sealed class Updater : IDisposable
     {
         var target = Program.ExePath;
         var elevate = !CanWrite(Path.GetDirectoryName(target)!); // e.g. in Program Files without admin rights
-        var psi = new ProcessStartInfo(newExe, $"--apply-update \"{target}\" {Environment.ProcessId}")
+        var psi = new ProcessStartInfo(newExe, $"--apply-update \"{target}\" {Environment.ProcessId} {UserDirs.Args}")
         {
             UseShellExecute = elevate, Verb = elevate ? "runas" : "",
         };
@@ -185,7 +185,7 @@ public sealed class Updater : IDisposable
             MessageBox.Show($"Не вдалося замінити {target}:\n{last.Message}\n\nЗапускаю попередню версію.", "MoniTool — оновлення",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-        Process.Start(new ProcessStartInfo(target, last == null ? "--updated" : "") { UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(target, (last == null ? "--updated " : "") + UserDirs.Args) { UseShellExecute = false });
         return true;
     }
 

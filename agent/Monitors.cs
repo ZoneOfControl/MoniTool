@@ -117,7 +117,7 @@ public sealed class ProcessMonitor
 public static class Log
 {
     static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MoniTool", "agent.log");
+        UserDirs.Roaming, "MoniTool", "agent.log");
 
     public static void Write(string msg)
     {

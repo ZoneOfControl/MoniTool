@@ -26,7 +26,7 @@ public sealed class Config
     public bool CheckUpdates { get; set; } = true;
     public List<PairedDevice> Devices { get; set; } = new();
 
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MoniTool");
+    static readonly string Dir = Path.Combine(UserDirs.Roaming, "MoniTool");
     static readonly string FilePath = Path.Combine(Dir, "config.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
     readonly object _lock = new();

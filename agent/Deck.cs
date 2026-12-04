@@ -137,7 +137,7 @@ public sealed class Deck : IDisposable
 
     /* ================================================================ taskbar pins */
 
-    static readonly string PinsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+    static readonly string PinsDir = Path.Combine(UserDirs.Roaming,
         @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
 
     void PinsLoop()

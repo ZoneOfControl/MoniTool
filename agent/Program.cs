@@ -14,6 +14,7 @@ public static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        UserDirs.Init(args);
         if (Updater.HandleApply(args)) return; // this process is a downloaded update installing itself
 
         using var mutex = new Mutex(true, @"Global\MoniToolAgent", out var first);
@@ -74,7 +75,7 @@ public static class Program
     {
         try
         {
-            Process.Start(new ProcessStartInfo(ExePath, "--elevated-restart") { UseShellExecute = true, Verb = "runas" });
+            Process.Start(new ProcessStartInfo(ExePath, "--elevated-restart " + UserDirs.Args) { UseShellExecute = true, Verb = "runas" });
             Application.Exit();
         }
         catch { /* user pressed "No" on UAC */ }

@@ -25,15 +25,15 @@ sealed class LenovoFans
         {
             using var search = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM LENOVO_GAMEZONE_DATA");
             _gz = search.Get().Cast<ManagementObject>().FirstOrDefault();
-            if (_gz == null) { _dead = true; return; }
+            if (_gz == null) { _dead = true; Log.Write("Lenovo GameZone: no instance"); return; }
             _count = Math.Clamp(Call("GetFanCount") ?? 2, 1, 2);
             Log.Write($"Lenovo GameZone: {_count} fan(s)");
         }
         catch (Exception e)
         {
-            _dead = true; // not a Lenovo gaming laptop
-            if (e is not ManagementException { ErrorCode: ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace })
-                Log.Write("Lenovo GameZone: " + e.Message);
+            _dead = true;
+            Log.Write(e is ManagementException { ErrorCode: ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace }
+                ? "Lenovo GameZone: not available on this PC" : "Lenovo GameZone: " + e.Message);
         }
     }
 
@@ -48,6 +48,7 @@ sealed class LenovoFans
             for (var i = 1; i <= _count; i++)
                 if (Call($"GetFan{i}Speed") is { } rpm and >= 0 and < 20_000)
                     fans.Add((_count == 1 ? "Вентилятор" : i == 1 ? "Вентилятор CPU" : "Вентилятор GPU", rpm));
+            if (_last.Count == 0 && fans.Count > 0) Log.Write("Lenovo GameZone fans: " + string.Join(", ", fans.Select(f => $"{f.Item1} {f.Item2}")));
             _last = fans;
         }
         catch (Exception e)
