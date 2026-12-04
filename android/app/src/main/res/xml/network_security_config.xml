@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The agent runs on the user's own PC in the local network over plain ws://.
+     Cleartext is allowed only because the target IP is not known in advance. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

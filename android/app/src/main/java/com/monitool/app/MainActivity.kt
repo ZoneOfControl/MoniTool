@@ -1,0 +1,101 @@
+package com.monitool.app
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.monitool.app.data.ConnState
+import com.monitool.app.data.Feature
+import com.monitool.app.ui.AuroraBackground
+import com.monitool.app.ui.C
+import com.monitool.app.ui.ConnectScreen
+import com.monitool.app.ui.DashboardScreen
+import com.monitool.app.ui.SensorsScreen
+import com.monitool.app.ui.SettingsScreen
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = C.cpu)) {
+                AuroraBackground { App(vm) }
+            }
+        }
+    }
+
+    /** Full screen + keep-awake only while the dashboard is visible. */
+    fun dashboardMode(on: Boolean, keepOn: Boolean) {
+        val ctl = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctl.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            ctl.show(WindowInsetsCompat.Type.systemBars())
+        }
+        if (on && keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+}
+
+@Composable
+private fun App(vm: AppViewModel) {
+    val screen by vm.screen.collectAsStateWithLifecycle()
+    val state by vm.client.state.collectAsStateWithLifecycle()
+    val snap by vm.client.snapshot.collectAsStateWithLifecycle()
+    val hist by vm.client.history.collectAsStateWithLifecycle()
+    val rtt by vm.client.rtt.collectAsStateWithLifecycle()
+    val settings by vm.prefs.settings.collectAsStateWithLifecycle()
+    val pcs by vm.prefs.pcs.collectAsStateWithLifecycle()
+    val found by vm.found.collectAsStateWithLifecycle()
+    val scanning by vm.scanning.collectAsStateWithLifecycle()
+    val isPro by vm.pro.isPro.collectAsStateWithLifecycle()
+    val activity = androidx.compose.ui.platform.LocalContext.current as MainActivity
+
+    DisposableEffect(screen, settings.keepScreenOn) {
+        activity.dashboardMode(screen == Screen.Dashboard, settings.keepScreenOn)
+        onDispose { }
+    }
+
+    // pairing failure → back to the connect screen with the error shown
+    val failed = state as? ConnState.Failed
+    androidx.compose.runtime.LaunchedEffect(failed) {
+        if (failed?.needsPairing == true) vm.go(Screen.Connect)
+    }
+
+    when (screen) {
+        Screen.Connect -> ConnectScreen(
+            saved = pcs, found = found, scanning = scanning, lastError = failed,
+            onScan = vm::scan, onOpen = vm::open, onForget = vm::forget,
+            onPair = vm::pair, onPairManual = vm::pairManual,
+        )
+        Screen.Dashboard -> {
+            BackHandler { vm.leave() }
+            DashboardScreen(state, snap, hist, rtt, settings,
+                onSensors = { vm.go(Screen.Sensors) }, onSettings = { vm.go(Screen.Settings) }, onLeave = vm::leave)
+        }
+        Screen.Sensors -> {
+            BackHandler { vm.go(Screen.Dashboard) }
+            SensorsScreen(snap, settings, locked = !vm.pro.has(Feature.ALL_SENSORS)) { vm.go(Screen.Dashboard) }
+        }
+        Screen.Settings -> {
+            BackHandler { vm.go(Screen.Dashboard) }
+            SettingsScreen(settings, vm.pro.has(Feature.FAST_REFRESH), isPro,
+                onRate = vm::setRate, onChange = vm.prefs::updateSettings) { vm.go(Screen.Dashboard) }
+        }
+    }
+}
