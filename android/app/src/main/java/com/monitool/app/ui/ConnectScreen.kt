@@ -1,5 +1,11 @@
 package com.monitool.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -37,6 +44,27 @@ import androidx.compose.ui.unit.sp
 import com.monitool.app.data.ConnState
 import com.monitool.app.data.FoundPc
 import com.monitool.app.data.SavedPc
+
+/** Release page of the Windows agent: it has the .exe and the setup steps. */
+private const val AGENT_URL = "https://github.com/ZoneOfControl/MoniTool/releases/latest"
+private const val AGENT_URL_SHORT = "github.com/ZoneOfControl/MoniTool/releases/latest"
+
+/** Opens the system share sheet so the user can send the link to themselves and open it on the PC. */
+private fun shareAgentLink(context: Context) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "MoniTool Agent для Windows")
+        putExtra(Intent.EXTRA_TEXT, "MoniTool Agent для Windows: $AGENT_URL")
+    }
+    context.startActivity(Intent.createChooser(send, "Надіслати посилання на ПК"))
+}
+
+private fun copyAgentLink(context: Context) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText("MoniTool Agent", AGENT_URL))
+    // Android 13+ shows its own "copied" confirmation.
+    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Посилання скопійовано", Toast.LENGTH_SHORT).show()
+}
 
 private data class PairTarget(val host: String, val port: Int, val name: String, val id: String)
 
@@ -50,6 +78,7 @@ fun ConnectScreen(
     var pairing by remember { mutableStateOf<PairTarget?>(null) }
     var manual by remember { mutableStateOf(false) }
     var forget by remember { mutableStateOf<SavedPc?>(null) }
+    val context = LocalContext.current
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -79,13 +108,24 @@ fun ConnectScreen(
             }
             val fresh = found.filter { f -> saved.none { it.id == f.id } }
             if (fresh.isEmpty() && !scanning) {
-                GlassCard(Modifier.fillMaxWidth()) {
+                GlassCard(Modifier.fillMaxWidth()) { Column {
                     Text(
-                        "Нових ПК не знайдено.\n\n1. Встановіть і запустіть MoniTool Agent на компʼютері.\n" +
-                            "2. Телефон і ПК мають бути в одній Wi-Fi мережі.\n3. Дозвольте агенту доступ у брандмауері Windows.",
+                        "Нових ПК не знайдено.\n\n1. Встановіть і запустіть MoniTool Agent на компʼютері:",
                         color = C.dim, fontSize = 14.sp, lineHeight = 20.sp,
                     )
-                }
+                    Text(AGENT_URL_SHORT, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(vertical = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("Поділитися", color = C.cpu, fontSize = 14.sp,
+                            modifier = Modifier.clickable { shareAgentLink(context) }.padding(vertical = 6.dp))
+                        Text("Скопіювати", color = C.cpu, fontSize = 14.sp,
+                            modifier = Modifier.clickable { copyAgentLink(context) }.padding(vertical = 6.dp))
+                    }
+                    Text(
+                        "2. Телефон і ПК мають бути в одній Wi-Fi мережі.\n3. Дозвольте агенту доступ у брандмауері Windows.",
+                        color = C.dim, fontSize = 14.sp, lineHeight = 20.sp,
+                    )
+                } }
             }
             fresh.forEach { f ->
                 PcRow(f.name, f.host, "новий", onClick = { pairing = PairTarget(f.host, f.port, f.name, f.id) })
