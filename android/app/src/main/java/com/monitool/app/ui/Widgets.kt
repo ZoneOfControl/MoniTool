@@ -372,9 +372,15 @@ private fun FansWidget(s: Snapshot?, modifier: Modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Label("Вентилятори")
             val g = s?.gpus?.firstOrNull()
-            if (fans.isEmpty() && g?.fan == null) Text("немає даних\n(агент від адміністратора)", color = sk.dim, fontSize = 12.sp)
+            if (fans.isEmpty() && g?.fan == null) Text(
+                if (s?.sys?.admin == false) "Потрібні права адміністратора: на ПК у треї MoniTool → «Перезапустити від адміністратора»"
+                else "Цей ПК не повідомляє оберти вентиляторів",
+                color = sk.dim, fontSize = 12.sp,
+            )
+            // desktop fans top out around 2–3k RPM, laptop blowers around 5–6k
+            val scale = if (fans.any { it.rpm > 2500 }) maxOf(5000.0, fans.maxOf { it.rpm }) else 3000.0
             fans.forEach { f ->
-                Column { Row2(f.name, "%.0f RPM".format(f.rpm)); SkinBar((f.rpm / 3000).toFloat(), sk.gpu) }
+                Column { Row2(f.name, "%.0f RPM".format(f.rpm)); SkinBar((f.rpm / scale).toFloat(), sk.gpu) }
             }
             g?.fan?.let { Column { Row2("GPU", g.fanRpm?.let { "%.0f RPM".format(it) } ?: "%.0f%%".format(it)); SkinBar((it / 100).toFloat(), sk.gpu) } }
         }

@@ -28,6 +28,7 @@ public sealed class Sampler : IDisposable
     public long Version { get; private set; }
     public event Action? Updated;
     public bool IsAdmin { get; } = Program.IsAdmin();
+    readonly LenovoFans _lenovo;
 
     long _rx, _tx; long _netTicks;
 
@@ -48,6 +49,7 @@ public sealed class Sampler : IDisposable
             IsNetworkEnabled = false, IsPsuEnabled = true,
         };
         try { _pc.Open(); } catch (Exception e) { Log.Write("LHM open failed: " + e.Message); }
+        _lenovo = new LenovoFans(IsAdmin);
         _ping = new PingMonitor(cfg.PingTarget);
         _visuals = new VisualsWatcher(() => _lastGpuLoad);
         _thread = new Thread(Loop) { IsBackground = true, Name = "sampler" };
@@ -63,6 +65,15 @@ public sealed class Sampler : IDisposable
             var wait = IntervalMs - (int)sw.ElapsedMilliseconds;
             if (wait > 0) Thread.Sleep(wait);
         }
+    }
+
+    /// <summary>Motherboard fans from LHM; on Lenovo gaming laptops (EC fans LHM can't see) from GameZone WMI.</summary>
+    List<FanInfo> ReadFans(List<IHardware> all)
+    {
+        var fans = all.SelectMany(h => h.Sensors)
+            .Where(s => s.SensorType == SensorType.Fan && s.Value is > 0 && s.Hardware.HardwareType is not (HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel))
+            .Select(s => new FanInfo(s.Name, R(s.Value)!.Value)).ToList();
+        return fans.Count > 0 ? fans : _lenovo.Read().Select(f => new FanInfo(f.Name, f.Rpm)).ToList();
     }
 
     void Sample()
@@ -81,9 +92,7 @@ public sealed class Sampler : IDisposable
             Disks = ReadDisks(all),
             Volumes = ReadVolumes(),
             Net = ReadNet(),
-            Fans = all.SelectMany(h => h.Sensors)
-                .Where(s => s.SensorType == SensorType.Fan && s.Value is > 0 && s.Hardware.HardwareType is not (HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel))
-                .Select(s => new FanInfo(s.Name, R(s.Value)!.Value)).ToList(),
+            Fans = ReadFans(all),
             Battery = ReadBattery(all),
             Top = _procs.Top(8),
             Wall = _visuals.WallpaperId,
