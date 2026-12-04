@@ -4,17 +4,20 @@ namespace MoniTool.Agent;
 
 /// <summary>
 /// Fan speeds of Lenovo Legion / LOQ / IdeaPad Gaming laptops. Their fans hang off the embedded controller,
-/// which LibreHardwareMonitor can't read, but the BIOS exposes them through the GameZone WMI interface
-/// (the one Lenovo Vantage uses): root\WMI LENOVO_GAMEZONE_DATA.GetFan1Speed / GetFan2Speed, in RPM.
-/// Windows only lets administrators call it, so without admin rights this stays silent.
+/// which LibreHardwareMonitor can't read, but the BIOS exposes them over WMI (what Lenovo Vantage uses):
+/// <list type="bullet">
+/// <item>newer models (Legion Gen 9, LOQ): root\WMI LENOVO_OTHER_METHOD.GetFeatureValue(0x04030001 / 0x04030002)</item>
+/// <item>older ones: LENOVO_GAMEZONE_DATA.GetFan1Speed / GetFan2Speed</item>
+/// </list>
+/// Values are RPM. Windows only lets administrators call these, so without admin rights this stays silent.
 /// </summary>
 sealed class LenovoFans
 {
     static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
+    const int CpuFanSpeed = 0x04030001, GpuFanSpeed = 0x04030002; // Lenovo capability IDs
 
-    ManagementObject? _gz;
-    int _count;
-    bool _dead;
+    ManagementObject? _other, _gz;
+    bool _useOther, _dead;
     DateTime _next;
     List<(string Name, double Rpm)> _last = [];
 
@@ -24,22 +27,30 @@ sealed class LenovoFans
     public LenovoFans(bool admin)
     {
         if (!admin) { _dead = true; Status = "skipped: not admin"; return; }
-        try
+        _other = First("LENOVO_OTHER_METHOD");
+        _gz = First("LENOVO_GAMEZONE_DATA");
+        if (_other != null)
         {
-            using var search = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM LENOVO_GAMEZONE_DATA");
-            _gz = search.Get().Cast<ManagementObject>().FirstOrDefault();
-            if (_gz == null) { _dead = true; Status = "no instance"; Log.Write("Lenovo GameZone: no instance"); return; }
-            _count = Math.Clamp(Call("GetFanCount") ?? 2, 1, 2);
-            Status = $"{_count} fan(s)";
-            Log.Write($"Lenovo GameZone: {_count} fan(s)");
+            // the method exists on older models too but only answers on the ones that support it
+            try { Feature(CpuFanSpeed); _useOther = true; }
+            catch (Exception e) { Status = "other method: " + e.Message; }
         }
-        catch (Exception e)
+        if (!_useOther && _gz == null)
         {
             _dead = true;
-            Status = "error: " + e.Message;
-            Log.Write(e is ManagementException { ErrorCode: ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace }
-                ? "Lenovo GameZone: not available on this PC" : "Lenovo GameZone: " + e.Message);
+            Status = "not available on this PC";
         }
+        Log.Write("Lenovo fans: " + (_dead ? Status : _useOther ? "LENOVO_OTHER_METHOD" : "LENOVO_GAMEZONE_DATA"));
+    }
+
+    static ManagementObject? First(string cls)
+    {
+        try
+        {
+            using var search = new ManagementObjectSearcher(@"root\WMI", $"SELECT * FROM {cls}");
+            return search.Get().Cast<ManagementObject>().FirstOrDefault();
+        }
+        catch { return null; } // not a Lenovo gaming laptop
     }
 
     /// <summary>Current speeds, re-read at most every 2 s; empty when unsupported.</summary>
@@ -49,27 +60,36 @@ sealed class LenovoFans
         _next = DateTime.UtcNow + Every;
         try
         {
+            int cpu, gpu;
+            if (_useOther) { cpu = Feature(CpuFanSpeed); gpu = Feature(GpuFanSpeed); }
+            else { cpu = GameZone("GetFan1Speed"); gpu = GameZone("GetFan2Speed"); }
             var fans = new List<(string, double)>();
-            for (var i = 1; i <= _count; i++)
-                if (Call($"GetFan{i}Speed") is { } rpm and >= 0 and < 20_000)
-                    fans.Add((_count == 1 ? "Вентилятор" : i == 1 ? "Вентилятор CPU" : "Вентилятор GPU", rpm));
-            if (_last.Count == 0 && fans.Count > 0) Log.Write("Lenovo GameZone fans: " + string.Join(", ", fans.Select(f => $"{f.Item1} {f.Item2}")));
+            if (cpu is >= 0 and < 20_000) fans.Add(("Вентилятор CPU", cpu));
+            if (gpu is >= 0 and < 20_000) fans.Add(("Вентилятор GPU", gpu));
+            Status = $"{(_useOther ? "other" : "gamezone")}: cpu {cpu}, gpu {gpu}";
             _last = fans;
-            Status = $"{_count} fan(s): " + string.Join(", ", fans.Select(f => $"{f.Item2:0}"));
         }
         catch (Exception e)
         {
             _dead = true;
             _last = [];
             Status = "read failed: " + e.Message;
-            Log.Write("Lenovo GameZone read failed, giving up: " + e.Message);
+            Log.Write("Lenovo fans read failed, giving up: " + e.Message);
         }
         return _last;
     }
 
-    int? Call(string method)
+    int Feature(int id)
+    {
+        using var p = _other!.GetMethodParameters("GetFeatureValue");
+        p["IDs"] = (uint)id;
+        using var r = _other.InvokeMethod("GetFeatureValue", p, null);
+        return Convert.ToInt32(r!["value"]);
+    }
+
+    int GameZone(string method)
     {
         using var r = _gz!.InvokeMethod(method, null, null);
-        return r?["Data"] is { } d ? Convert.ToInt32(d) : null;
+        return Convert.ToInt32(r!["Data"]);
     }
 }
