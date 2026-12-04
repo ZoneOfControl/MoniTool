@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -143,6 +144,7 @@ internal fun Skin.buttonShape(): Shape = when (id) {
 internal fun SkinButton(
     modifier: Modifier = Modifier, accent: Color? = null, lit: Boolean = false, progress: Float = 0f,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    padding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -172,7 +174,7 @@ internal fun SkinButton(
         SkinId.PIXEL -> m.border(3.dp, if (lit) a else sk.ram, shape)
     }
     if (onClick != null) m = m.clickable(interaction, null, onClick = onClick)
-    Box(m.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { content() }
+    Box(m.padding(padding), contentAlignment = Alignment.Center) { content() }
 }
 
 /* =========================================================== glyphs */
@@ -651,39 +653,63 @@ internal fun HotkeysCard(send: Send, modifier: Modifier) {
 
 /* =========================================================== power */
 
-private data class PowerAction(val key: String, val label: String, val hold: Boolean)
+private data class PowerAction(val key: String, val label: String, val short: String, val hold: Boolean)
 
 private val POWER = listOf(
-    PowerAction("lock", "Заблокувати", false),
-    PowerAction("screen", "Вимкнути екран", false),
-    PowerAction("sleep", "Сон", true),
-    PowerAction("restart", "Перезапуск", true),
-    PowerAction("shutdown", "Вимкнути", true),
+    PowerAction("lock", "Заблокувати", "Блок", false),
+    PowerAction("screen", "Вимкнути екран", "Екран", false),
+    PowerAction("sleep", "Сон", "Сон", true),
+    PowerAction("restart", "Перезапуск", "Рестарт", true),
+    PowerAction("shutdown", "Вимкнути", "Вимк.", true),
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The buttons always fill the widget exactly: two rows (2 + 3) when it is tall enough,
+ * otherwise one row of five with short labels, so nothing is ever cut off at the bottom.
+ */
 @Composable
 internal fun PowerCard(send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
     SkinCard(modifier) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row {
-                CardLabel("Живлення", Modifier.weight(1f))
-                Text("сон і вимкнення — утримуйте", color = sk.dim, fontSize = 10.sp)
-            }
-            FlowRow(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                POWER.forEach { p ->
-                    if (p.hold) HoldButton(p.label, if (p.key == "sleep") sk.gpu else sk.warn) { send.go("power", "k" to p.key) }
-                    else SkinButton(onClick = { send.go("power", "k" to p.key) }) { Text(p.label, fontSize = 13.sp, color = sk.glyphColor()) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val twoRows = maxHeight >= 96.dp
+            val w = maxWidth
+            val gap = if (w < 240.dp) 6.dp else 8.dp
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CardLabel("Живлення", Modifier.weight(1f))
+                    if (w >= 260.dp) Text("сон і вимкнення — утримуйте", color = sk.dim, fontSize = 10.sp, maxLines = 1)
+                }
+                val rows = if (twoRows) listOf(POWER.take(2), POWER.drop(2)) else listOf(POWER)
+                rows.forEach { row ->
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEach { p ->
+                            val label = if (twoRows || w >= 560.dp) p.label else p.short
+                            PowerButton(p, label, Modifier.weight(1f).fillMaxHeight(), send)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun PowerButton(p: PowerAction, label: String, modifier: Modifier, send: Send) {
+    val sk = LocalSkin.current
+    val fire = { send.go("power", "k" to p.key) }
+    if (p.hold) HoldButton(label, if (p.key == "sleep") sk.gpu else sk.warn, modifier, fire)
+    else SkinButton(modifier, padding = PaddingValues(horizontal = 4.dp), onClick = fire) { PowerLabel(label, sk.glyphColor()) }
+}
+
+@Composable
+private fun PowerLabel(text: String, color: Color) =
+    Text(text, fontSize = 13.sp, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
+
 /** Fires only after being held for 1.2 s; the button fills up as you hold, so a stray tap never turns the PC off. */
 @Composable
-private fun HoldButton(label: String, accent: Color, onFire: () -> Unit) {
+private fun HoldButton(label: String, accent: Color, modifier: Modifier, onFire: () -> Unit) {
     val sk = LocalSkin.current
     val haptic = LocalHapticFeedback.current
     val progress = remember { Animatable(0f) }
@@ -691,7 +717,7 @@ private fun HoldButton(label: String, accent: Color, onFire: () -> Unit) {
     val fire by rememberUpdatedState(onFire)
     val interaction = remember { MutableInteractionSource() }
     SkinButton(
-        Modifier.pointerInput(Unit) {
+        modifier.pointerInput(Unit) {
             detectTapGestures(onPress = {
                 val press = androidx.compose.foundation.interaction.PressInteraction.Press(it)
                 interaction.emit(press)
@@ -707,8 +733,8 @@ private fun HoldButton(label: String, accent: Color, onFire: () -> Unit) {
                 scope.launch { progress.animateTo(0f, tween(250)) }
             })
         },
-        accent = accent, progress = progress.value, interaction = interaction,
+        accent = accent, progress = progress.value, interaction = interaction, padding = PaddingValues(horizontal = 4.dp),
     ) {
-        Text(label, fontSize = 13.sp, color = if (progress.value > 0f) sk.text else sk.glyphColor(), fontWeight = FontWeight.Medium)
+        PowerLabel(label, if (progress.value > 0f) sk.text else sk.glyphColor())
     }
 }
