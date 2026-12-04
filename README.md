@@ -9,6 +9,12 @@
 └────────────────────────────────────┘                            └─────────────────┘
 ```
 
+## Завантажити
+- 📱 **Android:** [MoniTool.apk](https://github.com/ZoneOfControl/MoniTool/releases/latest/download/MoniTool.apk)
+- 💻 **Windows:** [MoniToolAgent.exe](https://github.com/ZoneOfControl/MoniTool/releases/latest/download/MoniToolAgent.exe) (без встановлення .NET)
+
+Інструкція — на сторінці [релізу](https://github.com/ZoneOfControl/MoniTool/releases/latest).
+
 | Папка | Що там |
 |---|---|
 | `agent/` | Windows-агент: C# .NET 8, WinForms tray, Kestrel WebSocket, LibreHardwareMonitor |
