@@ -422,7 +422,7 @@ private fun WidgetSlot(
 
         if (editing && !dragged) {
             // both controls stay inside the widget's bounds: touches outside a parent never reach its children
-            Badge("−", sk.warn, Modifier.align(Alignment.TopStart).padding(4.dp), onRemove)
+            RemoveBadge(sk.warn, Modifier.align(Alignment.TopStart), onRemove)
             ResizeHandle(
                 sk.cpu, Modifier.align(Alignment.BottomEnd)
                     .pointerInput(Unit) {
@@ -445,30 +445,42 @@ private fun WidgetSlot(
     }
 }
 
-/** The corner bracket you grab to resize, like the rounded corner of the widget itself. */
+/**
+ * Edit-mode corner buttons: a small dark disc with a thin ring and a drawn glyph, so they look the same
+ * in every skin (no font glyphs) and stay readable over light and dark cards alike.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.cornerDisc(center: androidx.compose.ui.geometry.Offset, ring: Color) {
+    val r = 13.dp.toPx()
+    drawCircle(Color(0x33000000), r + 1.5.dp.toPx(), center.copy(y = center.y + 1.dp.toPx())) // soft shadow
+    drawCircle(Color(0xEB16121C), r, center)
+    drawCircle(ring.copy(alpha = 0.85f), r - 0.75.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+}
+
+/** What you grab to resize: a ↖↘ arrow in a disc at the bottom-right corner, with a 44 dp touch area. */
 @Composable
 private fun ResizeHandle(color: Color, modifier: Modifier) {
-    androidx.compose.foundation.Canvas(modifier.size(44.dp).padding(6.dp)) {
-        val s = size.width
-        val w = 5.dp.toPx()
-        drawCircle(Color(0xC0101010), s * 0.62f, androidx.compose.ui.geometry.Offset(s * 0.62f, s * 0.62f))
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(s * 0.92f, s * 0.2f)
-            lineTo(s * 0.92f, s * 0.62f)
-            quadraticTo(s * 0.92f, s * 0.92f, s * 0.62f, s * 0.92f)
-            lineTo(s * 0.2f, s * 0.92f)
-        }
-        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    androidx.compose.foundation.Canvas(modifier.size(44.dp)) {
+        val c = androidx.compose.ui.geometry.Offset(size.width - 4.dp.toPx() - 13.dp.toPx(), size.height - 4.dp.toPx() - 13.dp.toPx())
+        cornerDisc(c, color)
+        val a = 5.dp.toPx(); val h = 3.5.dp.toPx(); val w = 1.8.dp.toPx()
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        val p1 = androidx.compose.ui.geometry.Offset(c.x - a, c.y - a)
+        val p2 = androidx.compose.ui.geometry.Offset(c.x + a, c.y + a)
+        drawLine(color, p1, p2, w, cap)
+        drawLine(color, p1, p1.copy(x = p1.x + h), w, cap); drawLine(color, p1, p1.copy(y = p1.y + h), w, cap)
+        drawLine(color, p2, p2.copy(x = p2.x - h), w, cap); drawLine(color, p2, p2.copy(y = p2.y - h), w, cap)
     }
 }
 
+/** Removes the widget: a − in a disc at the top-left corner, the mirror of [ResizeHandle]. */
 @Composable
-private fun Badge(text: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.height(26.dp).clip(RoundedCornerShape(50)).background(Color(0xF0101010))
-            .border(1.5.dp, color, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+private fun RemoveBadge(color: Color, modifier: Modifier, onClick: () -> Unit) {
+    androidx.compose.foundation.Canvas(modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick)) {
+        val c = androidx.compose.ui.geometry.Offset(4.dp.toPx() + 13.dp.toPx(), 4.dp.toPx() + 13.dp.toPx())
+        cornerDisc(c, color)
+        val a = 5.dp.toPx()
+        drawLine(color, c.copy(x = c.x - a), c.copy(x = c.x + a), 2.2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+    }
 }
 
 /* =========================================================== catalog */
