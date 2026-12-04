@@ -64,7 +64,11 @@ class AgentClient(
     private val _rtt = MutableStateFlow<Double?>(null)
     val rtt: StateFlow<Double?> = _rtt
 
+    private val _deck = MutableStateFlow<DeckState?>(null)
+    val deck: StateFlow<DeckState?> = _deck
+
     private var ws: WebSocket? = null
+    private var wantDeck = false
     private var target: SavedPc? = null
     private var pairCode: String? = null
     private var loop: Job? = null
@@ -95,6 +99,7 @@ class AgentClient(
         _snap.value = null
         _history.value = History()
         _rtt.value = null
+        _deck.value = null
     }
 
     fun setRate(ms: Int) {
@@ -107,6 +112,25 @@ class AgentClient(
         ws?.send(JSONObject().put("t", "sensors").put("on", on).toString())
     }
 
+    /** Subscribe to {"t":"deck"} (now playing, volume, taskbar apps) while the remote is open. */
+    fun setDeck(on: Boolean) {
+        wantDeck = on
+        ws?.send(JSONObject().put("t", "deck").put("on", on).toString())
+    }
+
+    /** One remote command, e.g. cmd("keys", "k" to "win+d"). See docs/PROTOCOL.md. */
+    fun cmd(action: String, vararg args: Pair<String, Any>) {
+        if (_state.value !is ConnState.Connected) return
+        val o = JSONObject().put("t", "cmd").put("a", action)
+        args.forEach { (k, v) -> o.put(k, v) }
+        ws?.send(o.toString())
+    }
+
+    /** Shows a volume change at once instead of waiting for the PC's echo. */
+    fun optimisticVolume(v: Double) {
+        _deck.value = _deck.value?.copy(vol = v, mute = if (v > 0) false else _deck.value!!.mute)
+    }
+
     private fun start(pc: SavedPc) {
         target = pc
         val my = ++gen
@@ -114,7 +138,8 @@ class AgentClient(
         ws?.cancel()
         _snap.value = null
         _history.value = History()
-        loop = scope.launch {
+        _deck.value = null
+        loop =scope.launch {
             var backoff = 1000L
             while (isActive && gen == my) {
                 _state.value = ConnState.Connecting(pc.name)
@@ -186,6 +211,7 @@ class AgentClient(
                         ),
                     )
                 }
+                "deck" -> _deck.value = parseDeck(o)
                 "pong" -> pings.remove(o.optInt("n"))?.let { _rtt.value = (System.nanoTime() - it) / 1e6 }
                 "paired", "welcome" -> {
                     val old = target ?: return
@@ -200,6 +226,7 @@ class AgentClient(
                     _state.value = ConnState.Connected(pc)
                     webSocket.send(JSONObject().put("t", "rate").put("ms", rateMs).toString())
                     if (wantSensors) webSocket.send(JSONObject().put("t", "sensors").put("on", true).toString())
+                    if (wantDeck) webSocket.send(JSONObject().put("t", "deck").put("on", true).toString())
                 }
                 "error" -> {
                     closed.complete(o.optString("code"))

@@ -32,6 +32,9 @@ public sealed class TrayApp : ApplicationContext
         _autoItem = new ToolStripMenuItem("Запускати разом з Windows") { Checked = IsAutostart(), CheckOnClick = true };
         _autoItem.CheckedChanged += (_, _) => SetAutostart(_autoItem.Checked, sampler.IsAdmin);
         menu.Items.Add(_autoItem);
+        var control = new ToolStripMenuItem("Дозволити керування з телефона") { Checked = cfg.AllowControl, CheckOnClick = true };
+        control.CheckedChanged += (_, _) => { _cfg.AllowControl = control.Checked; _cfg.Save(); };
+        menu.Items.Add(control);
         menu.Items.Add("Відʼєднати всі телефони", null, (_, _) =>
         {
             if (MessageBox.Show("Усі телефони доведеться підключити заново з кодом. Продовжити?", "MoniTool",

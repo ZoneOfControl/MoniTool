@@ -90,6 +90,36 @@ fun parseSnapshot(o: JSONObject): Snapshot = Snapshot(
     },
 )
 
+/** Remote deck state pushed as {"t":"deck"} while the phone is subscribed. */
+data class DeckState(
+    /** false: the PC owner turned off control from the phone in the tray menu. */
+    val allow: Boolean,
+    /** Master volume 0..1. */
+    val vol: Double?,
+    val mute: Boolean,
+    val media: NowPlaying?,
+    val pins: List<Pin>,
+)
+
+data class NowPlaying(
+    val title: String, val artist: String, val app: String, val playing: Boolean,
+    val art: String?, val pos: Double?, val dur: Double?,
+)
+
+/** An app pinned to the PC's taskbar; launched by [id], the phone never sends a path. */
+data class Pin(val id: String, val name: String, val icon: String?)
+
+fun parseDeck(o: JSONObject) = DeckState(
+    allow = o.optBoolean("allow", true),
+    vol = o.d("vol"),
+    mute = o.optBoolean("mute"),
+    media = o.obj("media")?.let {
+        NowPlaying(it.s("title"), it.s("artist"), it.s("app"), it.optBoolean("playing"),
+            it.s("art").ifEmpty { null }, it.d("pos"), it.d("dur"))
+    },
+    pins = o.list("pins") { Pin(it.s("id"), it.s("name"), it.s("icon").ifEmpty { null }) },
+)
+
 /** A PC the phone has paired with. */
 data class SavedPc(val id: String, val name: String, val host: String, val port: Int, val token: String)
 

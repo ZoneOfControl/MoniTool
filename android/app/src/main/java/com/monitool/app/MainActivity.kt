@@ -24,6 +24,7 @@ import com.monitool.app.ui.Skins
 import com.monitool.app.ui.C
 import com.monitool.app.ui.ConnectScreen
 import com.monitool.app.ui.DashboardScreen
+import com.monitool.app.ui.RemoteScreen
 import com.monitool.app.ui.SensorsScreen
 import com.monitool.app.ui.SettingsScreen
 
@@ -47,6 +48,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** On the remote, the phone's volume keys turn the PC's volume. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val k = event.keyCode
+        if (vm.screen.value == Screen.Remote && vm.client.deck.value?.allow == true &&
+            (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) vm.volumeStep(k == android.view.KeyEvent.KEYCODE_VOLUME_UP)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     /** Full screen + keep-awake only while the dashboard is visible. */
@@ -97,7 +110,14 @@ private fun App(vm: AppViewModel) {
         Screen.Dashboard -> {
             BackHandler { vm.leave() }
             DashboardScreen(state, snap, hist, rtt, settings,
-                onSensors = { vm.go(Screen.Sensors) }, onSettings = { vm.go(Screen.Settings) }, onLeave = vm::leave)
+                onSensors = { vm.go(Screen.Sensors) }, onSettings = { vm.go(Screen.Settings) }, onLeave = vm::leave,
+                onRemote = { vm.go(Screen.Remote) })
+        }
+        Screen.Remote -> {
+            BackHandler { vm.go(Screen.Dashboard) }
+            val deck by vm.client.deck.collectAsStateWithLifecycle()
+            RemoteScreen(state, deck, settings, vm::image, vm.client::cmd,
+                onVolume = { v -> vm.client.optimisticVolume(v); vm.client.cmd("vol", "v" to v) }) { vm.go(Screen.Dashboard) }
         }
         Screen.Sensors -> {
             BackHandler { vm.go(Screen.Dashboard) }

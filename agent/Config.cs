@@ -20,6 +20,8 @@ public sealed class Config
     public string PingTarget { get; set; } = "1.1.1.1";
     public string PairCode { get; set; } = NewCode();
     public bool FirewallRuleAdded { get; set; }
+    /// <summary>Paired phones may control this PC (media, volume, mouse, keyboard, taskbar apps, power).</summary>
+    public bool AllowControl { get; set; } = true;
     public List<PairedDevice> Devices { get; set; } = new();
 
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MoniTool");

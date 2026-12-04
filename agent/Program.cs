@@ -31,7 +31,8 @@ public static class Program
         if (IsAdmin()) EnsureFirewall(cfg);
 
         using var sampler = new Sampler(cfg);
-        var server = new Server(cfg, sampler);
+        using var deck = new Deck(cfg);
+        var server = new Server(cfg, sampler, deck);
         try { server.StartAsync().GetAwaiter().GetResult(); }
         catch (Exception e)
         {

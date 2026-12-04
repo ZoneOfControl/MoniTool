@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-enum class Screen { Connect, Dashboard, Sensors, Settings }
+enum class Screen { Connect, Dashboard, Sensors, Settings, Remote }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
@@ -99,6 +99,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** An image from the connected PC (album art, app icons), cached by id. */
+    suspend fun image(id: String): android.graphics.Bitmap? {
+        val pc = (client.state.value as? ConnState.Connected)?.pc ?: return null
+        return images.get(pc, id)
+    }
+
     fun setCustomBackground(uri: Uri) = viewModelScope.launch {
         if (images.saveCustom(uri)) prefs.updateSettings { it.copy(bgMode = BgMode.CUSTOM, customBgVersion = it.customBgVersion + 1) }
     }
@@ -114,6 +120,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun go(s: Screen) {
         _screen.value = s
         client.setSensors(s == Screen.Sensors)
+        client.setDeck(s == Screen.Remote)
+    }
+
+    /** Phone volume keys on the remote screen step the PC volume by 4 %. */
+    fun volumeStep(up: Boolean) {
+        val v = client.deck.value?.vol ?: return
+        val nv = ((v + if (up) 0.04 else -0.04).coerceIn(0.0, 1.0) * 100).let { Math.round(it) / 100.0 }
+        client.optimisticVolume(nv)
+        client.cmd("vol", "v" to nv)
     }
 
     fun scan() {

@@ -59,7 +59,7 @@ private val uk = Locale.forLanguageTag("uk")
 @Composable
 fun DashboardScreen(
     state: ConnState, snap: Snapshot?, hist: History, rtt: Double?, settings: Settings,
-    onSensors: () -> Unit, onSettings: () -> Unit, onLeave: () -> Unit,
+    onSensors: () -> Unit, onSettings: () -> Unit, onLeave: () -> Unit, onRemote: () -> Unit,
 ) {
     val sk = Skins.of(settings.skin)
     var controls by remember { mutableStateOf(true) }
@@ -110,6 +110,7 @@ fun DashboardScreen(
                     Modifier.clip(RoundedCornerShape(50)).background(sk.pillBg).padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    Pill("Пульт", sk.pillText, onRemote)
                     Pill("Датчики", sk.pillText, onSensors)
                     Pill("Налаштування", sk.pillText, onSettings)
                     Pill("Інший ПК", sk.pillText, onLeave)

@@ -42,6 +42,36 @@ Server → client: `{"t":"snap", …}` every interval. Fields (any may be null/a
 | `wall` | image id of the current desktop wallpaper (changes when the wallpaper changes) |
 | `fg` | window in front: kind (`game`/`app`), name, full (covers the monitor), art (wide art or app icon id), artP (portrait art id), icon (art is an app icon) |
 
+## Remote deck
+Client → server:
+- `{"t":"deck","on":true}` — subscribe to deck state (sent while the phone's remote screen is open).
+- `{"t":"cmd","a":…}` — one command. Ignored when the PC owner turned off
+  «Дозволити керування з телефона» in the tray menu (then `allow` is false).
+
+| `a` | fields | effect |
+|---|---|---|
+| `media` | `k`: `play` / `next` / `prev` | current media session (falls back to media keys) |
+| `vol` | `v`: 0…1 | master volume of the default output (unmutes when > 0) |
+| `mute` | — | toggle mute |
+| `move` | `dx`, `dy` px | move the pointer |
+| `click` | `b`: `left` / `right` / `middle` | click |
+| `btn` | `b`, `down`: bool | press / release a button (drag) |
+| `scroll` | `dy`, `dx` wheel units (120 = notch) | positive `dy` scrolls up |
+| `keys` | `k`: `"ctrl+shift+esc"`, `"win+d"`, `"f11"`… | press a combination (≤ 5 keys) |
+| `text` | `s` (≤ 2000 chars) | type text as Unicode |
+| `launch` | `id` | start an app pinned to the PC's taskbar (ids come from `pins`) |
+| `power` | `k`: `lock` / `screen` / `sleep` / `restart` / `shutdown` | the app asks for a 1.2 s hold on the last three |
+
+The phone never sends a program path or a shell command: it can start only what the PC's owner pinned to the taskbar.
+
+Server → client while subscribed, whenever it changes (checked every ~250 ms):
+```json
+{"t":"deck","allow":true,"vol":0.42,"mute":false,
+ "media":{"title":"…","artist":"…","app":"Spotify","playing":true,"art":"m-…","pos":61,"dur":215},
+ "pins":[{"id":"…","name":"Telegram","icon":"p-…"}]}
+```
+`media` is absent when nothing plays; `art` and `icon` are image ids for `/img/{id}`.
+
 ## Images — `GET /img/{id}`
 Header `Authorization: Bearer <token>`. Returns JPEG (wallpaper, game art) or PNG (app icons); 401 without a valid token.
 Ids are content hashes, so the phone can cache them forever.

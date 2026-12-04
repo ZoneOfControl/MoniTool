@@ -20,6 +20,7 @@ public sealed class Server : IAsyncDisposable
 
     readonly Config _cfg;
     readonly Sampler _sampler;
+    readonly Deck _deck;
     WebApplication? _app;
     UdpClient? _udp;
     readonly CancellationTokenSource _cts = new();
@@ -35,12 +36,14 @@ public sealed class Server : IAsyncDisposable
         public string Device = "";
         public int RateMs = 1000;
         public bool Sensors;
+        public volatile bool Deck;
     }
 
-    public Server(Config cfg, Sampler sampler)
+    public Server(Config cfg, Sampler sampler, Deck deck)
     {
         _cfg = cfg;
         _sampler = sampler;
+        _deck = deck;
     }
 
     public async Task StartAsync()
@@ -173,18 +176,30 @@ public sealed class Server : IAsyncDisposable
         // ---- push loop ----
         var push = Task.Run(async () =>
         {
-            long lastVer = -1;
+            long lastVer = -1, lastDeck = -1;
+            var nextSnap = 0L;
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
             {
-                if (_sampler.Version != lastVer)
+                if (Environment.TickCount64 >= nextSnap)
                 {
-                    lastVer = _sampler.Version;
-                    var data = client.Sensors ? _sampler.LatestWithSensors : _sampler.Latest;
-                    await sendLock.WaitAsync(ct);
-                    try { await ws.SendAsync(data, WebSocketMessageType.Text, true, ct); }
-                    finally { sendLock.Release(); }
+                    nextSnap = Environment.TickCount64 + client.RateMs;
+                    if (_sampler.Version != lastVer)
+                    {
+                        lastVer = _sampler.Version;
+                        await Send(client.Sensors ? _sampler.LatestWithSensors : _sampler.Latest);
+                    }
                 }
-                await Task.Delay(client.RateMs, ct);
+                // the deck is checked more often than snapshots so volume and track changes feel instant
+                if (!client.Deck) lastDeck = -1;
+                else if (_deck.Version != lastDeck) { lastDeck = _deck.Version; await Send(_deck.Latest); }
+                await Task.Delay(client.Deck ? Math.Min(client.RateMs, 250) : client.RateMs, ct);
+            }
+
+            async Task Send(byte[] data)
+            {
+                await sendLock.WaitAsync(ct);
+                try { await ws.SendAsync(data, WebSocketMessageType.Text, true, ct); }
+                finally { sendLock.Release(); }
             }
         }, ct);
 
@@ -208,6 +223,12 @@ public sealed class Server : IAsyncDisposable
                         break;
                     case "sensors":
                         client.Sensors = m["on"]?.GetValue<bool>() ?? false;
+                        break;
+                    case "deck":
+                        client.Deck = m["on"]?.GetValue<bool>() ?? false;
+                        break;
+                    case "cmd":
+                        _deck.Run(m, client.Device);
                         break;
                 }
             }
