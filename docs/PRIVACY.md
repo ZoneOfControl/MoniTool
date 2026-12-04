@@ -9,6 +9,7 @@ MoniTool складається з додатка для Android і програ
 - **Куди вони передаються.** Лише між вашим ПК і вашим телефоном у вашій локальній мережі. Додаток і агент не надсилають ці дані розробнику чи третім особам і не використовують аналітику чи рекламу.
 - **Що зберігається на пристроях.** На телефоні зберігаються адреса й назва спарених ПК, токен доступу та налаштування. На ПК зберігається список спарених телефонів (назва моделі й токен) у `%APPDATA%\MoniTool`.
 - **Мережеві запити агента.** Щоб показати пінг, агент надсилає ICMP-запити на публічний DNS-сервер (за замовчуванням 1.1.1.1). Жодних персональних даних у цих запитах немає.
+- **Фон дашборду.** Агент передає на ваш телефон шпалери робочого столу, назву й значок активної програми або гри. Якщо обкладинки гри Steam немає в локальному кеші Steam, агент завантажує її з CDN Steam (у запиті є лише номер гри). Фото, яке ви вибираєте як фон, зберігається тільки на телефоні.
 - **Видалення даних.** Видаліть додаток або натисніть «Забути» біля ПК. На ПК виберіть у меню трею «Відʼєднати всі телефони» або видаліть папку `%APPDATA%\MoniTool`.
 - **Контакт:** _вкажіть email розробника перед публікацією_.
 
@@ -19,5 +20,6 @@ MoniTool consists of an Android app and a Windows agent.
 - **Where it goes:** only between your PC and your phone inside your local network. Nothing is sent to the developer or third parties. There is no analytics and no advertising.
 - **Stored on devices:** the phone stores the paired PCs' address and name, an access token, and settings. The PC stores the paired phones (model name and token) in `%APPDATA%\MoniTool`.
 - **Agent network requests:** to measure latency the agent sends ICMP pings to a public DNS server (1.1.1.1 by default). These pings carry no personal data.
+- **Dashboard background:** the agent sends your desktop wallpaper and the active app's or game's name and icon to your phone. If a Steam game's cover art is not in Steam's local cache, the agent downloads it from the Steam CDN (the request contains only the game's id). A photo you pick as the background stays on the phone.
 - **Deleting data:** uninstall the app or tap "Forget" on a PC. On the PC, use the tray menu "Disconnect all phones" or delete `%APPDATA%\MoniTool`.
 - **Contact:** _add the developer's email before publishing_.

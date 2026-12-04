@@ -6,11 +6,28 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Where the dashboard background comes from. */
+enum class BgMode(val title: String, val hint: String) {
+    SKIN("Стиль скіна", "Фон, намальований для вибраного скіна"),
+    CUSTOM("Своя картинка", "Будь-яке фото з телефона"),
+    PC_WALLPAPER("Як на ПК", "Шпалери робочого столу; змінюються разом з ними"),
+    GAME("Під гру", "Арт гри, у яку ви граєте; інакше шпалери ПК"),
+    FULLSCREEN("Під повноекранну програму", "Гра або будь-яка програма на весь екран; інакше шпалери ПК"),
+}
+
 data class Settings(
     val rateMs: Int = 1000,
     val keepScreenOn: Boolean = true,
     val fahrenheit: Boolean = false,
     val autoConnect: Boolean = true,
+    val skin: String = "GLASS",
+    val bgMode: BgMode = BgMode.PC_WALLPAPER,
+    /** 0..1 */
+    val bgBlur: Float = 0.35f,
+    /** 0..1 darkening on top of photos */
+    val bgDim: Float = 0.35f,
+    /** bumped every time the custom picture is replaced, so it reloads */
+    val customBgVersion: Int = 0,
 )
 
 /** Small persistent store: paired PCs and user settings. */
@@ -41,6 +58,11 @@ class Prefs(context: Context) {
             .putBoolean("keepOn", s.keepScreenOn)
             .putBoolean("fahr", s.fahrenheit)
             .putBoolean("autoConnect", s.autoConnect)
+            .putString("skin", s.skin)
+            .putString("bgMode", s.bgMode.name)
+            .putFloat("bgBlur", s.bgBlur)
+            .putFloat("bgDim", s.bgDim)
+            .putInt("customBgVersion", s.customBgVersion)
             .apply()
         _settings.value = s
     }
@@ -67,5 +89,10 @@ class Prefs(context: Context) {
         keepScreenOn = sp.getBoolean("keepOn", true),
         fahrenheit = sp.getBoolean("fahr", false),
         autoConnect = sp.getBoolean("autoConnect", true),
+        skin = sp.getString("skin", "GLASS") ?: "GLASS",
+        bgMode = runCatching { BgMode.valueOf(sp.getString("bgMode", null)!!) }.getOrDefault(BgMode.PC_WALLPAPER),
+        bgBlur = sp.getFloat("bgBlur", 0.35f),
+        bgDim = sp.getFloat("bgDim", 0.35f),
+        customBgVersion = sp.getInt("customBgVersion", 0),
     )
 }

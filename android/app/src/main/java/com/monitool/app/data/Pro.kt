@@ -16,6 +16,8 @@ enum class Feature(val title: String) {
     ALL_SENSORS("Усі датчики (вентилятори, напруги, SSD…)"),
     MULTI_PC("Кілька ПК"),
     TOP_PROCESSES("Топ процесів"),
+    SKINS("Скіни: стімпанк, кіберпанк, піксель-аніме, ретро 60-х"),
+    DYNAMIC_BG("Фон під гру / програму"),
 }
 
 class Pro(context: Context, debug: Boolean) {

@@ -51,6 +51,14 @@ public sealed class Server : IAsyncDisposable
         _app = b.Build();
         _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
         _app.MapGet("/", () => Results.Text($"MoniTool Agent {Program.Version} — open the MoniTool app on your phone."));
+        _app.MapGet("/img/{id}", (string id, HttpContext ctx) =>
+        {
+            var auth = ctx.Request.Headers.Authorization.ToString();
+            var token = auth.StartsWith("Bearer ") ? auth[7..] : "";
+            if (token.Length == 0 || _cfg.FindToken(token) == null) return Results.StatusCode(401);
+            var img = ImageStore.Get(id);
+            return img == null ? Results.NotFound() : Results.Bytes(img.Value.data, img.Value.type);
+        });
         _app.Map("/ws", async ctx =>
         {
             if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }

@@ -18,6 +18,8 @@ public sealed class Sampler : IDisposable
     readonly Thread _thread;
     readonly PingMonitor _ping;
     readonly ProcessMonitor _procs = new();
+    readonly VisualsWatcher _visuals;
+    double? _lastGpuLoad;
     volatile bool _stop;
 
     public volatile int IntervalMs = 1000;
@@ -47,6 +49,7 @@ public sealed class Sampler : IDisposable
         };
         try { _pc.Open(); } catch (Exception e) { Log.Write("LHM open failed: " + e.Message); }
         _ping = new PingMonitor(cfg.PingTarget);
+        _visuals = new VisualsWatcher(() => _lastGpuLoad);
         _thread = new Thread(Loop) { IsBackground = true, Name = "sampler" };
         _thread.Start();
     }
@@ -83,7 +86,10 @@ public sealed class Sampler : IDisposable
                 .Select(s => new FanInfo(s.Name, R(s.Value)!.Value)).ToList(),
             Battery = ReadBattery(all),
             Top = _procs.Top(8),
+            Wall = _visuals.WallpaperId,
+            Fg = _visuals.Current,
         };
+        _lastGpuLoad = snap.Gpus?.FirstOrDefault()?.Load;
 
         Latest = JsonSerializer.SerializeToUtf8Bytes(snap, Json);
         snap.Sensors = all.SelectMany(h => h.Sensors.Select(s => new SensorInfo(
@@ -246,6 +252,7 @@ public sealed class Sampler : IDisposable
     {
         _stop = true;
         _ping.Dispose();
+        _visuals.Dispose();
         try { _pc.Close(); } catch { }
     }
 
@@ -266,6 +273,8 @@ public sealed class Sampler : IDisposable
         public BatteryInfo? Battery { get; set; }
         public List<ProcessMonitor.ProcInfo>? Top { get; set; }
         public List<SensorInfo>? Sensors { get; set; }
+        public string? Wall { get; set; }
+        public Foreground? Fg { get; set; }
     }
 
     record SysInfo(string Host, string Os, long Uptime, int Procs, bool Admin);

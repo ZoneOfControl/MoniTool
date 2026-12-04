@@ -17,7 +17,15 @@ data class Snapshot(
     val battery: Battery?,
     val top: List<Proc>,
     val sensors: List<Sensor>,
+    /** Image id of the PC wallpaper (download from /img/{id}). */
+    val wall: String?,
+    val fg: Foreground?,
 )
+
+/** Window in front on the PC. [art]: wide artwork or app icon ([icon] = true); [artP]: portrait artwork. */
+data class Foreground(val kind: String, val name: String, val full: Boolean, val art: String?, val artP: String?, val icon: Boolean) {
+    val isGame get() = kind == "game"
+}
 
 data class Sys(val host: String, val os: String, val uptime: Long, val procs: Int, val threads: Int, val admin: Boolean)
 data class Cpu(
@@ -75,6 +83,11 @@ fun parseSnapshot(o: JSONObject): Snapshot = Snapshot(
     battery = o.obj("battery")?.let { Battery(it.optDouble("percent"), it.optBoolean("plugged"), it.d("rate")) },
     top = o.list("top") { Proc(it.s("name"), it.optDouble("cpu", 0.0), it.optDouble("mem", 0.0)) },
     sensors = o.list("sensors") { Sensor(it.s("hw"), it.s("type"), it.s("name"), it.d("value"), it.d("min"), it.d("max")) },
+    wall = o.s("wall").ifEmpty { null },
+    fg = o.obj("fg")?.let {
+        Foreground(it.s("kind"), it.s("name"), it.optBoolean("full"), it.s("art").ifEmpty { null },
+            it.s("artP").ifEmpty { null }, it.optBoolean("icon"))
+    },
 )
 
 /** A PC the phone has paired with. */

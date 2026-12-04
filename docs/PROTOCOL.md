@@ -39,3 +39,13 @@ Server → client: `{"t":"snap", …}` every interval. Fields (any may be null/a
 | `battery` | percent, plugged, rate W |
 | `top` | [ name, cpu %, mem bytes ] — top 5 processes by CPU |
 | `sensors` | [ hw, type, name, value, min, max ] — only when subscribed |
+| `wall` | image id of the current desktop wallpaper (changes when the wallpaper changes) |
+| `fg` | window in front: kind (`game`/`app`), name, full (covers the monitor), art (wide art or app icon id), artP (portrait art id), icon (art is an app icon) |
+
+## Images — `GET /img/{id}`
+Header `Authorization: Bearer <token>`. Returns JPEG (wallpaper, game art) or PNG (app icons); 401 without a valid token.
+Ids are content hashes, so the phone can cache them forever.
+
+Game detection: exe under a Steam library (`steamapps\common`) → Steam appid from `appmanifest_*.acf`,
+art from Steam's local `appcache\librarycache`, else from the Steam CDN; other launchers' folders or
+fullscreen + GPU load > 40 % also count as a game. Other windows get their 256 px shell icon.

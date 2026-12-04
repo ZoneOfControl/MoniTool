@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.monitool.app.data.ConnState
 import com.monitool.app.data.History
@@ -60,107 +61,123 @@ fun DashboardScreen(
     state: ConnState, snap: Snapshot?, hist: History, rtt: Double?, settings: Settings,
     onSensors: () -> Unit, onSettings: () -> Unit, onLeave: () -> Unit,
 ) {
+    val sk = Skins.of(settings.skin)
     var controls by remember { mutableStateOf(true) }
     LaunchedEffect(controls) { if (controls) { delay(4000); controls = false } }
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .clickable(remember { MutableInteractionSource() }, null) { controls = !controls }
-            .safeDrawingPadding()
-            .padding(10.dp),
+    CompositionLocalProvider(
+        LocalSkin provides sk,
+        LocalTextStyle provides TextStyle(fontFamily = sk.font, color = sk.text),
     ) {
-        val landscape = maxWidth > maxHeight
-        val gap = 10.dp
-        if (landscape) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                Row(Modifier.weight(1.35f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    ClockCard(state, snap, rtt, Modifier.weight(1f).fillMaxHeight())
-                    TempsCard(snap, settings, Modifier.weight(1f).fillMaxHeight())
+        BoxWithConstraints(
+            Modifier.fillMaxSize()
+                .clickable(remember { MutableInteractionSource() }, null) { controls = !controls }
+                .safeDrawingPadding()
+                .padding(10.dp),
+        ) {
+            val landscape = maxWidth > maxHeight
+            val gap = 10.dp
+            if (landscape) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    Row(Modifier.weight(1.35f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        ClockCard(state, snap, rtt, Modifier.weight(1f).fillMaxHeight())
+                        TempsCard(snap, settings, Modifier.weight(1f).fillMaxHeight())
+                    }
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        CpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
+                        GpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
+                        RamCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
+                        NetCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
+                    }
                 }
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    MetricCards(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
+            } else {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    ClockCard(state, snap, rtt, Modifier.weight(1.2f).fillMaxWidth())
+                    TempsCard(snap, settings, Modifier.weight(1f).fillMaxWidth())
+                    Row(Modifier.weight(1.1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        CpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
+                        GpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
+                    }
+                    Row(Modifier.weight(1.1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        RamCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
+                        NetCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
+                    }
                 }
             }
-        } else {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                ClockCard(state, snap, rtt, Modifier.weight(1.2f).fillMaxWidth())
-                TempsCard(snap, settings, Modifier.weight(1f).fillMaxWidth())
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    CpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
-                    GpuCard(snap, hist, settings, Modifier.weight(1f).fillMaxHeight())
-                }
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    RamCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
-                    NetCard(snap, hist, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
-        }
 
-        AnimatedVisibility(controls, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Pill("Датчики", onSensors)
-                Pill("Налаштування", onSettings)
-                Pill("Інший ПК", onLeave)
+            AnimatedVisibility(controls, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(sk.pillBg).padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Pill("Датчики", sk.pillText, onSensors)
+                    Pill("Налаштування", sk.pillText, onSettings)
+                    Pill("Інший ПК", sk.pillText, onLeave)
+                }
             }
         }
     }
 }
 
 @Composable
-fun Pill(text: String, onClick: () -> Unit) {
+fun Pill(text: String, color: Color = Color.White, onClick: () -> Unit) {
     Text(
-        text, color = Color.White, fontSize = 14.sp,
+        text, color = color, fontSize = 14.sp,
         modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
 @Composable
-private fun RowScope.MetricCards(snap: Snapshot?, hist: History, s: Settings, m: Modifier) {
-    CpuCard(snap, hist, s, m)
-    GpuCard(snap, hist, s, m)
-    RamCard(snap, hist, m)
-    NetCard(snap, hist, m)
+private fun Label(text: String, modifier: Modifier = Modifier, color: Color? = null) {
+    val sk = LocalSkin.current
+    Text(text.uppercase(), style = sk.labelStyle().let { if (color != null) it.copy(color = color, fontWeight = FontWeight.Bold) else it },
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }
 
 /* ---------------- clock ---------------- */
 
 @Composable
 private fun ClockCard(state: ConnState, snap: Snapshot?, rtt: Double?, modifier: Modifier) {
+    val sk = LocalSkin.current
     val now by produceState(LocalDateTime.now()) {
         while (true) { value = LocalDateTime.now(); delay(1000L - System.currentTimeMillis() % 1000) }
     }
-    GlassCard(modifier) {
+    SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (dot, label) = when (state) {
-                    is ConnState.Connected -> C.ok to (snap?.sys?.host ?: state.pc.name)
+                    is ConnState.Connected -> sk.ok to buildString {
+                        append(snap?.sys?.host ?: state.pc.name)
+                        snap?.fg?.takeIf { it.full || it.isGame }?.let { append(" · ").append(it.name) }
+                    }
                     is ConnState.Connecting -> Color(0xFFFFC94A) to "Підключення до ${state.name}…"
-                    is ConnState.Failed -> C.warn to state.message
-                    ConnState.Idle -> C.dim to "Не підключено"
+                    is ConnState.Failed -> sk.warn to state.message
+                    ConnState.Idle -> sk.dim to "Не підключено"
                 }
                 Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
                 Spacer(Modifier.width(6.dp))
-                Text(label, color = C.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(label, color = sk.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 snap?.battery?.let {
-                    Text((if (it.plugged) "⚡ " else "🔋 ") + "%.0f%%".format(it.percent), color = C.dim, fontSize = 12.sp)
+                    Text((if (it.plugged) "⚡ " else "🔋 ") + "%.0f%%".format(it.percent), color = sk.dim, fontSize = 12.sp)
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                val size = minOf(maxWidth.value / 3.3f, maxHeight.value * 0.62f, 140f).sp
+                val size = minOf(maxWidth.value / 3.4f, maxHeight.value * 0.62f, 140f).sp
                 Column {
                     Text(
                         buildAnnotatedString {
                             append(now.format(DateTimeFormatter.ofPattern("HH:mm")))
-                            withStyle(SpanStyle(fontSize = size * 0.32f, color = C.dim, fontWeight = FontWeight.Light)) {
+                            withStyle(SpanStyle(fontSize = size * 0.32f, color = sk.dim)) {
                                 append(" " + now.format(DateTimeFormatter.ofPattern("ss")))
                             }
                         },
-                        color = Color.White, fontSize = size, lineHeight = size, fontWeight = FontWeight.ExtraLight, maxLines = 1,
+                        style = sk.numStyle(size).copy(
+                            lineHeight = size,
+                            fontWeight = if (sk.id == SkinId.GLASS) FontWeight.ExtraLight else sk.numWeight,
+                        ),
+                        maxLines = 1,
                     )
-                    Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", uk)), color = Color.White,
+                    Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", uk)),
                         fontSize = (size.value * 0.17f).coerceIn(13f, 22f).sp)
                 }
             }
@@ -176,10 +193,11 @@ private fun ClockCard(state: ConnState, snap: Snapshot?, rtt: Double?, modifier:
 
 @Composable
 private fun Stat(k: String, v: String, sub: String?) {
+    val sk = LocalSkin.current
     Column {
-        Text(k.uppercase(), color = C.dim, fontSize = 10.sp, letterSpacing = 1.sp)
-        Text(v, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Light)
-        if (!sub.isNullOrEmpty()) Text(sub, color = C.dim, fontSize = 10.sp)
+        Label(k)
+        Text(v, style = sk.numStyle(17.sp).copy(shadow = null))
+        if (!sub.isNullOrEmpty()) Text(sub, color = sk.dim, fontSize = 10.sp)
     }
 }
 
@@ -187,34 +205,33 @@ private fun Stat(k: String, v: String, sub: String?) {
 
 @Composable
 private fun TempsCard(snap: Snapshot?, s: Settings, modifier: Modifier) {
-    GlassCard(modifier) {
+    val sk = LocalSkin.current
+    SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row {
-                Text("ТЕМПЕРАТУРИ", color = C.dim, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                if (snap?.sys?.admin == false) Text("запустіть агент від адміна", color = Color(0xFFFFA24A), fontSize = 11.sp)
+                Label("Температури", Modifier.weight(1f))
+                if (snap?.sys?.admin == false) Text("запустіть агент від адміна", color = sk.warn, fontSize = 11.sp)
             }
             val g = snap?.gpus?.firstOrNull()
             val hotDisk = snap?.disks?.mapNotNull { it.temp }?.maxOrNull()
             val fan = snap?.fans?.maxByOrNull { it.rpm }
             Row(Modifier.fillMaxWidth()) {
-                TempTile("CPU", snap?.cpu?.temp, s, C.cpu, Modifier.weight(1f))
-                TempTile("GPU", g?.temp, s, C.gpu, Modifier.weight(1f))
-                TempTile("GPU hotspot", g?.hotspot, s, C.gpu, Modifier.weight(1f))
+                TempTile("CPU", snap?.cpu?.temp, s, sk.cpu, Modifier.weight(1f))
+                TempTile("GPU", g?.temp, s, sk.gpu, Modifier.weight(1f))
+                TempTile("GPU hotspot", g?.hotspot, s, sk.gpu, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth()) {
-                TempTile("SSD", hotDisk, s, C.disk, Modifier.weight(1f))
+                TempTile("SSD", hotDisk, s, sk.disk, Modifier.weight(1f))
                 Column(Modifier.weight(1f)) {
-                    Text("ВЕНТИЛЯТОР", color = C.dim, fontSize = 10.sp, letterSpacing = 1.sp)
-                    Text(fan?.let { "%.0f".format(it.rpm) } ?: g?.fan?.let { "%.0f%%".format(it) } ?: "—",
-                        color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Light)
-                    Text(fan?.let { "RPM" } ?: "", color = C.dim, fontSize = 10.sp)
+                    Label("Вентилятор")
+                    Text(fan?.let { "%.0f".format(it.rpm) } ?: g?.fan?.let { "%.0f%%".format(it) } ?: "—", style = sk.numStyle(24.sp))
+                    Text(if (fan != null) "RPM" else "", color = sk.dim, fontSize = 10.sp)
                 }
                 Column(Modifier.weight(1f)) {
                     val d = snap?.volumes?.firstOrNull()
-                    Text(("ДИСК " + (d?.name ?: "")).uppercase(), color = C.dim, fontSize = 10.sp, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(d?.let { "%.0f%%".format(100 * it.used / it.total) } ?: "—",
-                        color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Light)
-                    Bar(d?.let { (it.used / it.total).toFloat() } ?: 0f, C.disk)
+                    Label("Диск " + (d?.name ?: ""))
+                    Text(d?.let { "%.0f%%".format(100 * it.used / it.total) } ?: "—", style = sk.numStyle(24.sp))
+                    SkinBar(d?.let { (it.used / it.total).toFloat() } ?: 0f, sk.disk)
                 }
             }
         }
@@ -223,90 +240,122 @@ private fun TempsCard(snap: Snapshot?, s: Settings, modifier: Modifier) {
 
 @Composable
 private fun TempTile(label: String, c: Double?, s: Settings, color: Color, modifier: Modifier) {
+    val sk = LocalSkin.current
     Column(modifier) {
-        Text(label.uppercase(), color = C.dim, fontSize = 10.sp, letterSpacing = 1.sp)
-        Text(temp(c, s.fahrenheit), color = tempColor(c, Color.White), fontSize = 24.sp, fontWeight = FontWeight.Light)
-        Bar(((c ?: 0.0) / 100.0).toFloat(), tempColor(c, color))
-    }
-}
-
-@Composable
-fun Bar(f: Float, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.padding(top = 4.dp, end = 12.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x24FFFFFF))) {
-        Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(color))
+        Label(label)
+        Text(temp(c, s.fahrenheit), style = sk.numStyle(24.sp).copy(color = tempColor(c, sk.text)))
+        SkinBar(((c ?: 0.0) / 100.0).toFloat(), tempColor(c, color))
     }
 }
 
 /* ---------------- metric cards ---------------- */
 
+/**
+ * One metric in the current skin's gauge style.
+ * [fraction] 0..1 drives dials and neon bars; [series] the history graph.
+ */
 @Composable
 private fun MetricCard(
     label: String, right: String, color: Color, value: String, unit: String, sub: String,
-    series: List<Float>, modifier: Modifier, max: Float? = 100f, second: List<Float>? = null,
-    extra: (@Composable ColumnScope.() -> Unit)? = null,
+    fraction: Float, series: List<Float>, modifier: Modifier,
+    max: Float? = 100f, second: List<Float>? = null, dialLabels: List<String> = listOf("0", "50", "100"),
 ) {
-    GlassCard(modifier) {
-        Sparkline(series, color, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f), max = max, second = second)
-        Column {
+    val sk = LocalSkin.current
+    SkinCard(modifier) {
+        if (sk.gauge == GaugeKind.SPARK) {
+            Sparkline(series, color, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f), max = max, second = second)
+        }
+        Column(Modifier.fillMaxSize()) {
             Row {
-                Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-                Text(right, color = C.dim, fontSize = 12.sp)
+                Label(label, Modifier.weight(1f), color = color)
+                Text(right, color = sk.dim, fontSize = 12.sp)
             }
-            Text(
-                buildAnnotatedString {
-                    append(value)
-                    withStyle(SpanStyle(fontSize = 15.sp, color = C.dim)) { append(unit) }
-                },
-                color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Light, maxLines = 1,
-            )
-            Text(sub, color = C.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            extra?.invoke(this)
+            val valueText = buildAnnotatedString {
+                append(value)
+                withStyle(SpanStyle(fontSize = 14.sp, color = sk.dim, shadow = null)) { append(unit) }
+            }
+            when (sk.gauge) {
+                GaugeKind.SPARK -> {
+                    Text(valueText, style = sk.numStyle(40.sp), maxLines = 1)
+                    Text(sub, color = sk.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                GaugeKind.NEON -> {
+                    Text(valueText, style = sk.numStyle(34.sp).copy(shadow = sk.glow?.copy(color = color)), maxLines = 1)
+                    Text(sub, color = sk.dim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(8.dp))
+                    NeonGauge(fraction, series, max, color, Modifier.fillMaxWidth().weight(1f))
+                }
+                GaugeKind.PIXEL -> {
+                    Text(valueText, style = sk.numStyle(32.sp), maxLines = 1)
+                    Text(sub, color = sk.dim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(6.dp))
+                    PixelGauge(series, max, color, Modifier.fillMaxWidth().weight(1f))
+                }
+                GaugeKind.DIAL -> {
+                    val dialValue = buildAnnotatedString {
+                        append(value)
+                        withStyle(SpanStyle(fontSize = 0.55.em, color = sk.dialTicks.copy(alpha = 0.6f))) { append(unit.trim()) }
+                    }
+                    Dial(fraction, color, Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp), dialLabels, dialValue)
+                    Text(sub, color = sk.dim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+            }
         }
     }
 }
 
+private fun pct(v: Double?) = ((v ?: 0.0) / 100.0).toFloat()
+
 @Composable
 private fun CpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
+    val sk = LocalSkin.current
     val c = snap?.cpu
     MetricCard(
-        "CPU", temp(c?.temp, s.fahrenheit).takeIf { c?.temp != null } ?: (c?.clock?.let { "%.2f GHz".format(it / 1000) } ?: ""),
-        C.cpu, c?.load?.let { "%.0f".format(it) } ?: "–", "%",
+        "CPU", if (c?.temp != null) temp(c.temp, s.fahrenheit) else c?.clock?.let { "%.2f GHz".format(it / 1000) } ?: "",
+        sk.cpu, c?.load?.let { "%.0f".format(it) } ?: "–", "%",
         listOfNotNull(c?.clock?.let { "%.2f GHz".format(it / 1000) }, c?.power?.takeIf { it > 0.5 }?.let { "%.0f W".format(it) },
-            c?.name?.replace(Regex("\\(R\\)|\\(TM\\)|CPU|Processor|\\d+-Core"), "")?.trim()).joinToString(" · "),
-        h["cpu"], m,
+            c?.name?.replace(Regex("\\(R\\)|\\(TM\\)|CPU|Processor|\\d+-Core|\\d+th Gen"), "")?.replace(Regex("\\s+"), " ")?.trim()).joinToString(" · "),
+        pct(c?.load), h["cpu"], m,
     )
 }
 
 @Composable
 private fun GpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
+    val sk = LocalSkin.current
     val g = snap?.gpus?.firstOrNull()
     MetricCard(
-        "GPU", temp(g?.temp, s.fahrenheit).takeIf { g?.temp != null } ?: "",
-        C.gpu, g?.load?.let { "%.0f".format(it) } ?: "–", "%",
+        "GPU", if (g?.temp != null) temp(g.temp, s.fahrenheit) else "",
+        sk.gpu, g?.load?.let { "%.0f".format(it) } ?: "–", "%",
         if (g == null) "немає даних" else listOfNotNull(
             g.power?.let { "%.0f W".format(it) }, g.clock?.let { "%.0f MHz".format(it) },
             g.memUsed?.let { u -> g.memTotal?.let { "VRAM %.1f/%.0f GB".format(u / 1024, it / 1024) } },
         ).joinToString(" · ").ifEmpty { g.name },
-        h["gpu"], m,
+        pct(g?.load), h["gpu"], m,
     )
 }
 
 @Composable
 private fun RamCard(snap: Snapshot?, h: History, m: Modifier) {
+    val sk = LocalSkin.current
     val r = snap?.ram
     MetricCard(
-        "RAM", r?.let { "%.0f%%".format(it.load) } ?: "", C.ram,
-        r?.let { gb(it.used) } ?: "–", "GB", r?.let { "з ${gb(it.total)} GB" } ?: "", h["ram"], m,
+        "RAM", r?.let { "%.0f%%".format(it.load) } ?: "", sk.ram,
+        r?.let { gb(it.used) } ?: "–", "GB", r?.let { "з ${gb(it.total)} GB" } ?: "",
+        pct(r?.load), h["ram"], m,
+        dialLabels = listOf("0", r?.let { gb(it.total / 2).substringBefore('.') } ?: "", r?.let { gb(it.total).substringBefore('.') } ?: ""),
     )
 }
 
 @Composable
 private fun NetCard(snap: Snapshot?, h: History, m: Modifier) {
+    val sk = LocalSkin.current
     val n = snap?.net
     val (v, u) = speed(n?.down ?: 0.0)
+    val top = maxOf(h["down"].maxOrNull() ?: 0f, h["up"].maxOrNull() ?: 0f, 64 * 1024f) * 1.15f
     MetricCard(
-        "МЕРЕЖА", "", C.net, if (n == null) "–" else "↓$v", " $u", n?.let { "↑ " + speedStr(it.up) } ?: "",
-        h["down"], m, max = null, second = h["up"],
+        "Мережа", "", sk.net, if (n == null) "–" else "↓$v", " $u", n?.let { "↑ " + speedStr(it.up) } ?: "",
+        ((n?.down ?: 0.0) / top).toFloat(), h["down"], m, max = null, second = h["up"],
+        dialLabels = listOf("0", "", speed(top.toDouble()).let { it.first.substringBefore('.') + " " + it.second.removeSuffix("/s") }),
     )
 }
-

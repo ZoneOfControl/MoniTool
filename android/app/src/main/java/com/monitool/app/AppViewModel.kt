@@ -10,8 +10,18 @@ import com.monitool.app.data.Prefs
 import com.monitool.app.data.Pro
 import com.monitool.app.data.SavedPc
 import com.monitool.app.data.discoverPcs
+import android.net.Uri
+import com.monitool.app.data.BgMode
+import com.monitool.app.data.ConnState
+import com.monitool.app.data.Foreground
+import com.monitool.app.data.ImageRepo
+import com.monitool.app.ui.BgImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 enum class Screen { Connect, Dashboard, Sensors, Settings }
@@ -33,7 +43,68 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning
 
+    val images = ImageRepo(app)
+    private val _bg = MutableStateFlow<BgImage?>(null)
+    val background: StateFlow<BgImage?> = _bg
+    private val portrait = MutableStateFlow(true)
+    fun setPortrait(v: Boolean) { portrait.value = v }
+
+    /** Last game art seen, kept for a while after the game leaves the foreground (alt-tab, menus). */
+    private var stickyGame: Pair<Foreground, Long>? = null
+
+    private data class Target(val id: String, val icon: Boolean)
+
+    private fun pickArt(fg: Foreground, portrait: Boolean): Target? {
+        val id = (if (!fg.icon && portrait) fg.artP ?: fg.art else fg.art ?: fg.artP) ?: return null
+        return Target(id, fg.icon)
+    }
+
+    private fun target(mode: BgMode, customVer: Int, wall: String?, fg: Foreground?, portrait: Boolean): Target? {
+        val now = System.currentTimeMillis()
+        val wallT = wall?.let { Target(it, false) }
+        return when (mode) {
+            BgMode.SKIN -> null
+            BgMode.CUSTOM -> Target("custom:$customVer", false)
+            BgMode.PC_WALLPAPER -> wallT
+            BgMode.GAME -> {
+                if (fg?.isGame == true && fg.art != null) stickyGame = fg to now
+                val g = stickyGame?.takeIf { now - it.second < 120_000 }?.first
+                g?.let { pickArt(it, portrait) } ?: wallT
+            }
+            BgMode.FULLSCREEN -> {
+                if (fg != null && (fg.full || fg.isGame) && fg.art != null) stickyGame = fg to now
+                val g = stickyGame?.takeIf { now - it.second < 15_000 }?.first
+                g?.let { pickArt(it, portrait) } ?: wallT
+            }
+        }
+    }
+
+    private fun startBackgroundLoop() = viewModelScope.launch {
+        combine(
+            client.snapshot.map { it?.wall to it?.fg }.distinctUntilChanged(),
+            prefs.settings.map { it.bgMode to it.customBgVersion }.distinctUntilChanged(),
+            portrait,
+            client.state,
+            kotlinx.coroutines.flow.flow { while (true) { emit(Unit); kotlinx.coroutines.delay(5000) } }, // expire sticky game art
+        ) { (wall, fg), (mode, ver), port, st, _ ->
+            Triple(target(mode, ver, wall, fg, port), (st as? ConnState.Connected)?.pc, mode)
+        }.distinctUntilChanged().collectLatest { (t, pc, mode) ->
+            when {
+                t == null && mode == BgMode.SKIN -> _bg.value = null
+                t == null -> Unit // no data yet: keep whatever is shown
+                t.id.startsWith("custom:") -> _bg.value = images.custom(prefs.settings.value.customBgVersion)?.let { BgImage(t.id, it, false) }
+                _bg.value?.key == t.id -> Unit
+                pc != null -> images.get(pc, t.id)?.let { _bg.value = BgImage(t.id, it, t.icon) }
+            }
+        }
+    }
+
+    fun setCustomBackground(uri: Uri) = viewModelScope.launch {
+        if (images.saveCustom(uri)) prefs.updateSettings { it.copy(bgMode = BgMode.CUSTOM, customBgVersion = it.customBgVersion + 1) }
+    }
+
     init {
+        startBackgroundLoop()
         client.setRate(prefs.settings.value.rateMs)
         val last = prefs.pcs.value.firstOrNull { it.id == prefs.lastPcId }
         if (last != null && prefs.settings.value.autoConnect) open(last)

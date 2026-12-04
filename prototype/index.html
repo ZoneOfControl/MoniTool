@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#120c18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>PC Monitor</title>
+<style>
+  :root{
+    --glass: rgba(255,255,255,.10);
+    --glass-brd: rgba(255,255,255,.18);
+    --txt: #fff;
+    --dim: rgba(255,255,255,.62);
+    --cpu:#3ee6c4; --gpu:#5fb4ff; --ram:#c78bff; --net:#ffd24a; --disk:#ff8a6b;
+    --gap: clamp(8px, 1.6vmin, 16px);
+    --r: clamp(14px, 2.6vmin, 26px);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#120c18;color:var(--txt);overflow:hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color:transparent; user-select:none}
+
+  /* ---------- фон: розмиті кольорові плями ---------- */
+  .bg{position:fixed;inset:-20%;filter:blur(70px) saturate(140%);z-index:0}
+  .blob{position:absolute;border-radius:50%;opacity:.75;animation:float 38s ease-in-out infinite alternate}
+  .b1{width:55vmax;height:55vmax;background:#e0483e;left:-5%;top:-10%}
+  .b2{width:45vmax;height:45vmax;background:#ff9a7a;right:-5%;top:5%;animation-duration:46s}
+  .b3{width:50vmax;height:50vmax;background:#2c6e63;left:20%;bottom:-25%;animation-duration:52s}
+  .b4{width:35vmax;height:35vmax;background:#7a2d5a;right:10%;bottom:-10%;animation-duration:41s}
+  @keyframes float{
+    0%{transform:translate(0,0) scale(1)}
+    50%{transform:translate(8vmax,6vmax) scale(1.15)}
+    100%{transform:translate(-6vmax,-4vmax) scale(.95)}
+  }
+  .shade{position:fixed;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.05),rgba(0,0,0,.45));z-index:0}
+
+  /* ---------- сітка ---------- */
+  .grid{position:relative;z-index:1;height:100%;display:grid;gap:var(--gap);
+    padding:max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+            max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+    grid-template-columns:repeat(4,1fr);
+    grid-template-rows:1.35fr 1fr;
+    grid-template-areas:"clock clock info info" "cpu gpu ram net";
+  }
+  @media (orientation:portrait){
+    .grid{grid-template-columns:1fr 1fr;grid-template-rows:1.25fr .9fr 1fr 1fr;
+      grid-template-areas:"clock clock" "info info" "cpu gpu" "ram net"}
+  }
+
+  .card{position:relative;overflow:hidden;border-radius:var(--r);
+    background:var(--glass);border:1px solid var(--glass-brd);
+    backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
+    box-shadow:0 8px 30px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.15);
+    padding:clamp(10px,2vmin,20px)}
+
+  /* ---------- годинник ---------- */
+  .clock{grid-area:clock;display:flex;flex-direction:column;justify-content:space-between}
+  .top-row{display:flex;justify-content:space-between;align-items:center;font-size:clamp(10px,1.9vmin,15px);color:var(--dim);letter-spacing:.04em}
+  .dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:#888;margin-right:.45em;vertical-align:middle;transition:background .3s}
+  .dot.on{background:#3ee68a;box-shadow:0 0 8px #3ee68a}
+  .dot.off{background:#ff5b5b}
+  .time{font-weight:200;line-height:.95;font-size:clamp(48px,17vmin,170px);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .time .sec{font-size:.32em;font-weight:300;color:var(--dim);margin-left:.15em;letter-spacing:0}
+  .date{font-size:clamp(13px,3vmin,26px);font-weight:400;text-transform:lowercase;opacity:.92}
+  .weather{display:flex;align-items:center;gap:.6em;font-size:clamp(12px,2.4vmin,20px)}
+  .weather .ico{font-size:2em;line-height:1}
+  .weather .t{font-size:1.6em;font-weight:300}
+  .weather .sub{color:var(--dim);font-size:.78em;line-height:1.35}
+
+  /* ---------- інфо ---------- */
+  .info{grid-area:info;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:clamp(6px,1.4vmin,14px)}
+  .info h3{grid-column:1/-1;font-size:clamp(10px,1.9vmin,15px);font-weight:500;color:var(--dim);letter-spacing:.04em;display:flex;justify-content:space-between}
+  .tile{display:flex;flex-direction:column;justify-content:center;gap:.35em;min-width:0}
+  .tile .k{font-size:clamp(10px,1.8vmin,14px);color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+  .tile .v{font-size:clamp(15px,3.6vmin,32px);font-weight:300;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .bar{height:clamp(4px,.8vmin,7px);border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;border-radius:9px;transition:width .6s ease}
+
+  /* ---------- метрики ---------- */
+  .metric{display:flex;flex-direction:column}
+  .metric .lbl{font-size:clamp(10px,1.9vmin,15px);font-weight:600;letter-spacing:.08em;display:flex;justify-content:space-between;align-items:baseline}
+  .metric .lbl span:last-child{font-weight:400;color:var(--dim);letter-spacing:0}
+  .metric .val{font-size:clamp(24px,7vmin,64px);font-weight:300;line-height:1.05;margin-top:.12em;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .metric .val small{font-size:.42em;color:var(--dim);margin-left:.08em}
+  .metric .sub{font-size:clamp(9px,1.7vmin,14px);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .metric canvas{position:absolute;left:0;right:0;bottom:0;width:100%;height:45%;pointer-events:none}
+  #cpu{grid-area:cpu} #gpu{grid-area:gpu} #ram{grid-area:ram} #net{grid-area:net}
+  #cpu .lbl{color:var(--cpu)} #gpu .lbl{color:var(--gpu)} #ram .lbl{color:var(--ram)} #net .lbl{color:var(--net)}
+  .net-vals{display:flex;flex-direction:column;gap:.05em}
+  .net-vals .val{font-size:clamp(18px,4.6vmin,42px)}
+  .arrow{font-size:.55em;margin-right:.2em;opacity:.8}
+
+  .hint{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;font-size:12px;color:var(--dim);
+    background:rgba(0,0,0,.35);padding:6px 12px;border-radius:20px;transition:opacity 1s;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
+<div class="shade"></div>
+
+<main class="grid">
+  <section class="card clock">
+    <div class="top-row">
+      <div><span class="dot" id="dot"></span><span id="host">підключення…</span></div>
+      <div id="bat"></div>
+    </div>
+    <div>
+      <div class="time"><span id="hm">--:--</span><span class="sec" id="ss">--</span></div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="weather" id="weather"></div>
+  </section>
+
+  <section class="card info">
+    <h3><span>СИСТЕМА</span><span id="uptime"></span></h3>
+    <div class="tile">
+      <div class="k" id="diskName">Диск</div>
+      <div class="v" id="diskV">—</div>
+      <div class="bar"><i id="diskBar" style="background:var(--disk)"></i></div>
+    </div>
+    <div class="tile">
+      <div class="k">Відеопам'ять</div>
+      <div class="v" id="vramV">—</div>
+      <div class="bar"><i id="vramBar" style="background:var(--gpu)"></i></div>
+    </div>
+    <div class="tile">
+      <div class="k">Диск I/O</div>
+      <div class="v" id="ioV">—</div>
+    </div>
+    <div class="tile">
+      <div class="k">Процеси</div>
+      <div class="v" id="procV">—</div>
+    </div>
+  </section>
+
+  <section class="card metric" id="cpu">
+    <div class="lbl"><span>CPU</span><span id="cpuF"></span></div>
+    <div class="val" id="cpuV">–<small>%</small></div>
+    <div class="sub" id="cpuS"></div>
+    <canvas></canvas>
+  </section>
+
+  <section class="card metric" id="gpu">
+    <div class="lbl"><span>GPU</span><span id="gpuT"></span></div>
+    <div class="val" id="gpuV">–<small>%</small></div>
+    <div class="sub" id="gpuS"></div>
+    <canvas></canvas>
+  </section>
+
+  <section class="card metric" id="ram">
+    <div class="lbl"><span>RAM</span><span id="ramP"></span></div>
+    <div class="val" id="ramV">–<small>GB</small></div>
+    <div class="sub" id="ramS"></div>
+    <canvas></canvas>
+  </section>
+
+  <section class="card metric" id="net">
+    <div class="lbl"><span>МЕРЕЖА</span><span></span></div>
+    <div class="net-vals">
+      <div class="val" id="netD"><span class="arrow">↓</span>–</div>
+      <div class="sub" id="netU">↑ –</div>
+    </div>
+    <canvas></canvas>
+  </section>
+</main>
+<div class="hint" id="hint">Торкніться екрана для повноекранного режиму</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const N = 60;                       // точок в історії графіка
+const hist = {cpu:[], gpu:[], ram:[], net:[], netU:[]};
+
+/* ---------- годинник (рахується на телефоні) ---------- */
+const days = ['неділя','понеділок','вівторок','середа','четвер','пʼятниця','субота'];
+const months = ['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];
+const p2 = n => String(n).padStart(2,'0');
+function tick(){
+  const d = new Date();
+  $('hm').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes());
+  $('ss').textContent = p2(d.getSeconds());
+  $('date').textContent = `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
+}
+tick(); setInterval(tick, 1000);
+
+/* ---------- форматування ---------- */
+const GB = 1024**3;
+function speed(b){
+  if (b >= 1024**2) return [(b/1024**2).toFixed(b >= 10*1024**2 ? 0 : 1), 'MB/s'];
+  if (b >= 1024)    return [(b/1024).toFixed(b >= 10*1024 ? 0 : 1), 'KB/s'];
+  return [Math.round(b), 'B/s'];
+}
+function sp(b){ const [v,u] = speed(b); return v + ' ' + u; }
+function upt(s){
+  const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  return 'аптайм ' + (d ? d+'д ' : '') + h+'г ' + m+'хв';
+}
+function push(a, v){ a.push(v); if (a.length > N) a.shift(); }
+
+/* ---------- графіки ---------- */
+function spark(card, series, color, max, series2, color2){
+  const c = card.querySelector('canvas');
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w*dpr || c.height !== h*dpr){ c.width = w*dpr; c.height = h*dpr; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,w,h);
+  const draw = (arr, col, fill) => {
+    if (arr.length < 2) return;
+    const step = w/(N-1), off = (N-arr.length)*step;
+    const y = v => h - 3 - Math.min(v/max,1)*(h-8);
+    g.beginPath();
+    arr.forEach((v,i) => { const x = off+i*step; i ? g.lineTo(x,y(v)) : g.moveTo(x,y(v)); });
+    g.lineWidth = 2; g.strokeStyle = col; g.lineJoin = 'round';
+    g.shadowColor = col; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0;
+    if (fill){
+      g.lineTo(off+(arr.length-1)*step, h); g.lineTo(off, h); g.closePath();
+      const gr = g.createLinearGradient(0,0,0,h);
+      gr.addColorStop(0, col+'55'); gr.addColorStop(1, col+'00');
+      g.fillStyle = gr; g.fill();
+    }
+  };
+  draw(series, color, true);
+  if (series2) draw(series2, color2, false);
+}
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- оновлення ---------- */
+function render(s){
+  $('host').textContent = s.host + ' · ' + s.ip;
+  $('uptime').textContent = upt(s.uptime);
+
+  // CPU
+  push(hist.cpu, s.cpu.load);
+  $('cpuV').innerHTML = Math.round(s.cpu.load) + '<small>%</small>';
+  $('cpuF').textContent = s.cpu.freq ? (s.cpu.freq/1000).toFixed(2) + ' GHz' : '';
+  $('cpuS').textContent = s.cpu.threads + ' потоків · ' + s.cpu.name.replace(/\(R\)|\(TM\)|CPU|Processor/gi,'').replace(/\s+/g,' ').trim();
+
+  // GPU
+  const gp = s.gpu;
+  if (gp){
+    push(hist.gpu, gp.load ?? 0);
+    $('gpuV').innerHTML = Math.round(gp.load ?? 0) + '<small>%</small>';
+    $('gpuT').textContent = gp.temp != null ? Math.round(gp.temp) + '°C' : '';
+    $('gpuS').textContent = [gp.power != null ? Math.round(gp.power)+' W' : null, gp.clock ? gp.clock+' MHz' : null,
+                              gp.name.replace(/NVIDIA |GeForce /g,'')].filter(Boolean).join(' · ');
+    if (gp.mem_total){
+      $('vramV').textContent = (gp.mem_used/1024).toFixed(1) + ' / ' + (gp.mem_total/1024).toFixed(0) + ' GB';
+      $('vramBar').style.width = (gp.mem_used/gp.mem_total*100) + '%';
+    }
+  } else {
+    $('gpuV').innerHTML = '—'; $('gpuS').textContent = 'немає даних (лише NVIDIA)';
+  }
+
+  // RAM
+  push(hist.ram, s.ram.load);
+  $('ramV').innerHTML = (s.ram.used/GB).toFixed(1) + '<small>GB</small>';
+  $('ramP').textContent = Math.round(s.ram.load) + '%';
+  $('ramS').textContent = 'з ' + (s.ram.total/GB).toFixed(1) + ' GB';
+
+  // Мережа
+  push(hist.net, s.net.down); push(hist.netU, s.net.up);
+  const [dv, du] = speed(s.net.down);
+  $('netD').innerHTML = `<span class="arrow">↓</span>${dv}<small>${du}</small>`;
+  $('netU').textContent = '↑ ' + sp(s.net.up);
+
+  // Диск, процеси
+  $('diskName').textContent = 'Диск ' + s.disk.drive;
+  $('diskV').textContent = Math.round(s.disk.used/GB) + ' / ' + Math.round(s.disk.total/GB) + ' GB';
+  $('diskBar').style.width = s.disk.load + '%';
+  $('ioV').textContent = sp(s.disk.read + s.disk.write);
+  $('procV').textContent = s.cpu.procs;
+
+  // Батарея
+  $('bat').textContent = s.battery ? (s.battery.plugged ? '⚡ ' : '🔋 ') + Math.round(s.battery.percent) + '%' : '';
+
+  // Погода
+  const w = s.weather;
+  $('weather').innerHTML = w ? `<span class="ico">${w.icon}</span><span class="t">${Math.round(w.temp)}°</span>
+     <span class="sub">${w.city} · ${w.text}<br>${Math.round(w.tmin)}° / ${Math.round(w.tmax)}° · відчув. ${Math.round(w.feels)}° · ☀ ${w.sunrise}–${w.sunset}</span>` : '';
+
+  drawAll();
+}
+function drawAll(){
+  spark($('cpu'), hist.cpu, css('--cpu'), 100);
+  spark($('gpu'), hist.gpu, css('--gpu'), 100);
+  spark($('ram'), hist.ram, css('--ram'), 100);
+  const nmax = Math.max(64*1024, ...hist.net, ...hist.netU) * 1.15;
+  spark($('net'), hist.net, css('--net'), nmax, hist.netU, '#ffffff');
+}
+addEventListener('resize', drawAll);
+
+/* ---------- з'єднання (SSE, автоперепідключення) ---------- */
+function connect(){
+  const es = new EventSource('/events');
+  es.onopen = () => $('dot').className = 'dot on';
+  es.onmessage = e => { try { render(JSON.parse(e.data)); } catch(err){ console.error(err); } };
+  es.onerror = () => { $('dot').className = 'dot off'; };
+}
+connect();
+
+/* ---------- повноекранний режим ---------- */
+document.addEventListener('click', () => {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen){
+    el.requestFullscreen({navigationUI:'hide'}).then(() => screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{});
+  } else if (document.exitFullscreen) document.exitFullscreen();
+});
+setTimeout(() => $('hint').style.opacity = 0, 4000);
+</script>
+</body>
+</html>

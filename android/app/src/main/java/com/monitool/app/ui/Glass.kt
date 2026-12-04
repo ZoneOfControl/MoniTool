@@ -44,33 +44,6 @@ object C {
     val glassBorder = Color(0x2EFFFFFF)
 }
 
-/** Slowly drifting colour blobs behind the glass cards. */
-@Composable
-fun AuroraBackground(content: @Composable BoxScope.() -> Unit) {
-    val t by rememberInfiniteTransition(label = "bg").animateFloat(
-        0f, (2 * Math.PI).toFloat(),
-        infiniteRepeatable(tween(60_000, easing = LinearEasing), RepeatMode.Restart), label = "t",
-    )
-    Box(Modifier.fillMaxSize().background(C.bg)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val m = max(size.width, size.height)
-            fun blob(color: Color, cx: Float, cy: Float, r: Float, phase: Float) {
-                val c = Offset(
-                    size.width * cx + m * 0.08f * cos(t + phase),
-                    size.height * cy + m * 0.06f * sin(t * 1.3f + phase),
-                )
-                drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c, m * r), m * r, c)
-            }
-            blob(Color(0xCCE0483E), 0.15f, 0.1f, 0.55f, 0f)
-            blob(Color(0xAAFF9A7A), 0.9f, 0.2f, 0.45f, 2f)
-            blob(Color(0xAA2C6E63), 0.45f, 1.05f, 0.55f, 4f)
-            blob(Color(0x997A2D5A), 0.85f, 0.95f, 0.4f, 1f)
-            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x73000000)), center, m * 0.8f))
-        }
-        content()
-    }
-}
-
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)

@@ -18,7 +18,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.monitool.app.data.ConnState
 import com.monitool.app.data.Feature
-import com.monitool.app.ui.AuroraBackground
+import androidx.compose.foundation.layout.fillMaxSize
+import com.monitool.app.ui.BackgroundLayer
+import com.monitool.app.ui.Skins
 import com.monitool.app.ui.C
 import com.monitool.app.ui.ConnectScreen
 import com.monitool.app.ui.DashboardScreen
@@ -33,7 +35,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = C.cpu)) {
-                AuroraBackground { App(vm) }
+                val bg by vm.background.collectAsStateWithLifecycle()
+                val st by vm.prefs.settings.collectAsStateWithLifecycle()
+                val conf = androidx.compose.ui.platform.LocalConfiguration.current
+                androidx.compose.runtime.LaunchedEffect(conf.orientation) {
+                    vm.setPortrait(conf.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                }
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    BackgroundLayer(bg, Skins.of(st.skin), st.bgBlur, st.bgDim)
+                    App(vm)
+                }
             }
         }
     }
@@ -95,7 +106,8 @@ private fun App(vm: AppViewModel) {
         Screen.Settings -> {
             BackHandler { vm.go(Screen.Dashboard) }
             SettingsScreen(settings, vm.pro.has(Feature.FAST_REFRESH), isPro,
-                onRate = vm::setRate, onChange = vm.prefs::updateSettings) { vm.go(Screen.Dashboard) }
+                onRate = vm::setRate, onChange = vm.prefs::updateSettings,
+                onPickImage = vm::setCustomBackground) { vm.go(Screen.Dashboard) }
         }
     }
 }
