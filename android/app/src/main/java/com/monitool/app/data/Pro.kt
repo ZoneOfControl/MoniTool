@@ -11,13 +11,17 @@ import kotlinx.coroutines.flow.StateFlow
  * Google Play Billing (BillingClient, one-time "pro" product) and restore the purchase on start.
  * Until then everything stays unlocked in debug builds and locked in release builds.
  */
-enum class Feature(val title: String) {
-    FAST_REFRESH("Оновлення 4 рази на секунду"),
-    ALL_SENSORS("Усі датчики (вентилятори, напруги, SSD…)"),
-    MULTI_PC("Кілька ПК"),
-    TOP_PROCESSES("Топ процесів"),
-    SKINS("Скіни: стімпанк, кіберпанк, піксель-аніме, ретро 60-х"),
-    DYNAMIC_BG("Фон під гру / програму"),
+enum class Feature {
+    /** refresh 4 times a second */
+    FAST_REFRESH,
+    /** every sensor: fans, voltages, SSD… */
+    ALL_SENSORS,
+    MULTI_PC,
+    TOP_PROCESSES,
+    /** steampunk, cyberpunk, pixel anime, retro 60s */
+    SKINS,
+    /** background that follows the game / app */
+    DYNAMIC_BG,
 }
 
 class Pro(context: Context, debug: Boolean) {

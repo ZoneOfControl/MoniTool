@@ -54,13 +54,12 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import com.monitool.app.i18n.S
 
-enum class SkinId(val title: String) {
-    GLASS("Рідке скло"),
-    CYBER("Кіберпанк"),
-    STEAM("Стімпанк"),
-    PIXEL("Піксель-аніме"),
-    RETRO("Ретро 60-х"),
+enum class SkinId {
+    GLASS, CYBER, STEAM, PIXEL, RETRO;
+
+    val title: String get() = S.skinTitle(this)
 }
 
 /** How a metric is drawn: sparkline, neon segments, analog dial or pixel blocks. */

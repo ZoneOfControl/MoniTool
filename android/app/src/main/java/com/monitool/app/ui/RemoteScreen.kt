@@ -100,6 +100,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import com.monitool.app.i18n.S
 
 internal typealias Send = (String, Array<out Pair<String, Any>>) -> Unit
 
@@ -111,10 +112,10 @@ internal fun DeckGate(deck: DeckState?, modifier: Modifier, content: @Composable
     val sk = LocalSkin.current
     when {
         deck == null -> SkinCard(modifier) {
-            Text("Чекаю на ПК…", color = sk.dim, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
+            Text(S.waitingForPc, color = sk.dim, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
         }
         !deck.allow -> SkinCard(modifier) {
-            Text("Керування вимкнено на ПК:\nтрей → «Дозволити керування з телефона»", color = sk.dim, fontSize = 12.sp,
+            Text(S.controlOff, color = sk.dim, fontSize = 12.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
         }
         else -> content(deck)
@@ -257,8 +258,8 @@ internal fun NowPlayingCard(m: NowPlaying?, loadImage: suspend (String) -> Bitma
     }
     val titles: @Composable (Modifier) -> Unit = { mod ->
         Column(mod) {
-            CardLabel(m?.app?.ifEmpty { null } ?: "Зараз грає")
-            Text(m?.title ?: "Нічого не грає", style = sk.numStyle(17.sp).copy(shadow = null),
+            CardLabel(m?.app?.ifEmpty { null } ?: S.nowPlaying)
+            Text(m?.title ?: S.nothingPlaying, style = sk.numStyle(17.sp).copy(shadow = null),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!m?.artist.isNullOrEmpty()) Text(m!!.artist, color = sk.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -277,9 +278,9 @@ internal fun NowPlayingCard(m: NowPlaying?, loadImage: suspend (String) -> Bitma
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         cover(minOf(56.dp, maxHeight * 0.3f))
                         Spacer(Modifier.width(8.dp))
-                        CardLabel(m?.app?.ifEmpty { null } ?: "Зараз грає", Modifier.weight(1f))
+                        CardLabel(m?.app?.ifEmpty { null } ?: S.nowPlaying, Modifier.weight(1f))
                     }
-                    Text(m?.title ?: "Нічого не грає", style = sk.numStyle(15.sp).copy(shadow = null), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(m?.title ?: S.nothingPlaying, style = sk.numStyle(15.sp).copy(shadow = null), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     MediaButtons(playing, send, Modifier.fillMaxWidth(), compact = true)
                 }
                 else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -345,10 +346,10 @@ internal fun VolumeCard(deck: DeckState, onVolume: (Double) -> Unit, send: Send,
             val tall = maxHeight > 90.dp
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                    CardLabel("Гучність ПК")
+                    CardLabel(S.pcVolume)
                     Text(if (deck.vol == null) "—" else "%.0f%%".format(vol * 100),
                         style = sk.numStyle(if (tall) 30.sp else 22.sp).copy(color = if (deck.mute) sk.dim else sk.text))
-                    if (tall && maxWidth > 260.dp) Text(if (deck.mute) "звук вимкнено" else "кнопки гучності телефона теж працюють", color = sk.dim, fontSize = 10.sp)
+                    if (tall && maxWidth > 260.dp) Text(if (deck.mute) S.muted else S.volumeKeysToo, color = sk.dim, fontSize = 10.sp)
                     if (sk.gauge != GaugeKind.DIAL) {
                         Spacer(Modifier.height(4.dp))
                         LinearVolume(vol.toFloat(), deck.mute, change, Modifier.fillMaxWidth().height(if (tall) 40.dp else 26.dp))
@@ -456,7 +457,7 @@ internal fun PinsCard(pins: List<Pin>, loadImage: suspend (String) -> Bitmap?, s
     val haptic = LocalHapticFeedback.current
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardLabel("Програми з панелі задач")
+            CardLabel(S.taskbarApps)
             FlowRow(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 pins.forEach { p ->
                     val icon by produceState<Bitmap?>(null, p.icon) { value = p.icon?.let { loadImage(it) } }
@@ -505,8 +506,8 @@ internal fun TrackpadCard(send: Send, modifier: Modifier) {
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
-                CardLabel("Тачпад", Modifier.weight(1f))
-                Text(if (dragging) "перетягування…" else "дотик — клік · два пальці — меню / прокрутка", color = sk.dim, fontSize = 10.sp,
+                CardLabel(S.trackpad, Modifier.weight(1f))
+                Text(if (dragging) S.dragging else S.trackpadHint, color = sk.dim, fontSize = 10.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Canvas(
@@ -520,6 +521,8 @@ internal fun TrackpadCard(send: Send, modifier: Modifier) {
                             var travel = 0f
                             var accX = 0f; var accY = 0f; var accScroll = 0f; var accHScroll = 0f
                             var holdDrag = false
+                            var lastT = t0
+                            var speed = 0f // dp per 16 ms, smoothed: the gain follows how fast the finger moves, not how often events come
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val pressed = ev.changes.filter { it.pressed }
@@ -545,7 +548,10 @@ internal fun TrackpadCard(send: Send, modifier: Modifier) {
                                 } else if (maxPointers == 1) {
                                     // in dp, so phones with any pixel density feel the same; Windows adds its own pointer acceleration on top
                                     val dd = d / density
-                                    val gain = 1.2f + (dd.getDistance() / 6f).coerceAtMost(2f) // slow = precise, fast = far
+                                    val now = ev.changes.first().uptimeMillis
+                                    val dt = (now - lastT).coerceIn(4L, 50L).toFloat(); lastT = now
+                                    speed = speed * 0.6f + dd.getDistance() / dt * 16f * 0.4f
+                                    val gain = 1.2f + (speed / 6f).coerceAtMost(2f) // slow = precise, fast = far
                                     accX += dd.x * gain; accY += dd.y * gain
                                     val ix = accX.toInt(); val iy = accY.toInt()
                                     if (ix != 0 || iy != 0) { send.go("move", "dx" to ix, "dy" to iy); accX -= ix; accY -= iy }
@@ -582,9 +588,9 @@ internal fun TrackpadCard(send: Send, modifier: Modifier) {
                 drawRect(col, style = Stroke(1.dp.toPx()))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SkinButton(Modifier.weight(1f), onClick = { send.go("click", "b" to "left") }) { Text("Лівий", fontSize = 13.sp, color = sk.glyphColor()) }
+                SkinButton(Modifier.weight(1f), onClick = { send.go("click", "b" to "left") }) { Text(S.left, fontSize = 13.sp, color = sk.glyphColor()) }
                 SkinButton(Modifier.weight(1f), onClick = { send.go("click", "b" to "middle") }) { Text("•", fontSize = 13.sp, color = sk.glyphColor()) }
-                SkinButton(Modifier.weight(1f), onClick = { send.go("click", "b" to "right") }) { Text("Правий", fontSize = 13.sp, color = sk.glyphColor()) }
+                SkinButton(Modifier.weight(1f), onClick = { send.go("click", "b" to "right") }) { Text(S.right, fontSize = 13.sp, color = sk.glyphColor()) }
             }
         }
     }
@@ -592,11 +598,6 @@ internal fun TrackpadCard(send: Send, modifier: Modifier) {
 
 /* =========================================================== keyboard */
 
-private val HOTKEYS = listOf(
-    "Робочий стіл" to "win+d", "Alt+Tab" to "alt+tab", "Закрити" to "alt+f4", "Скріншот" to "win+shift+s",
-    "Диспетчер" to "ctrl+shift+esc", "Копіювати" to "ctrl+c", "Вставити" to "ctrl+v", "Скасувати" to "ctrl+z",
-    "Esc" to "esc", "Пробіл" to "space", "F11" to "f11", "←" to "left", "→" to "right", "↑" to "up", "↓" to "down",
-)
 
 /** A text line typed on the PC as Unicode; ⌫ and ↵ act on the PC when the line is empty. */
 @Composable
@@ -606,13 +607,13 @@ internal fun KeyboardCard(send: Send, modifier: Modifier) {
     val submit = { if (text.isNotEmpty()) { send.go("text", "s" to text); text = "" } }
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
-            CardLabel("Клавіатура")
+            CardLabel(S.keyboard)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.weight(1f).clip(sk.buttonShape()).background(sk.dim.copy(alpha = 0.12f))
                         .border(1.dp, sk.dim.copy(alpha = 0.4f), sk.buttonShape()).padding(horizontal = 12.dp, vertical = 11.dp),
                 ) {
-                    if (text.isEmpty()) Text("Надрукувати на ПК…", color = sk.dim, fontSize = 15.sp, maxLines = 1)
+                    if (text.isEmpty()) Text(S.typeOnPc, color = sk.dim, fontSize = 15.sp, maxLines = 1)
                     BasicTextField(
                         text, { text = it }, Modifier.fillMaxWidth(),
                         textStyle = LocalTextStyle.current.copy(fontSize = 15.sp, color = sk.text),
@@ -638,12 +639,12 @@ internal fun HotkeysCard(send: Send, modifier: Modifier) {
     val sk = LocalSkin.current
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardLabel("Гарячі клавіші")
+            CardLabel(S.hotkeys)
             FlowRow(
                 Modifier.verticalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                HOTKEYS.forEach { (label, keys) ->
+                S.hotkeyList.forEach { (label, keys) ->
                     SkinButton(onClick = { send.go("keys", "k" to keys) }) { Text(label, fontSize = 13.sp, color = sk.glyphColor()) }
                 }
             }
@@ -653,14 +654,17 @@ internal fun HotkeysCard(send: Send, modifier: Modifier) {
 
 /* =========================================================== power */
 
-private data class PowerAction(val key: String, val label: String, val short: String, val hold: Boolean)
+private data class PowerAction(val key: String, val hold: Boolean) {
+    val label: String get() = S.powerLabel(key).first
+    val short: String get() = S.powerLabel(key).second
+}
 
 private val POWER = listOf(
-    PowerAction("lock", "Заблокувати", "Блок", false),
-    PowerAction("screen", "Вимкнути екран", "Екран", false),
-    PowerAction("sleep", "Сон", "Сон", true),
-    PowerAction("restart", "Перезапуск", "Рестарт", true),
-    PowerAction("shutdown", "Вимкнути", "Вимк.", true),
+    PowerAction("lock", false),
+    PowerAction("screen", false),
+    PowerAction("sleep", true),
+    PowerAction("restart", true),
+    PowerAction("shutdown", true),
 )
 
 /**
@@ -677,8 +681,8 @@ internal fun PowerCard(send: Send, modifier: Modifier) {
             val gap = if (w < 240.dp) 6.dp else 8.dp
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CardLabel("Живлення", Modifier.weight(1f))
-                    if (w >= 260.dp) Text("сон і вимкнення — утримуйте", color = sk.dim, fontSize = 10.sp, maxLines = 1)
+                    CardLabel(S.power, Modifier.weight(1f))
+                    if (w >= 260.dp) Text(S.holdForSleep, color = sk.dim, fontSize = 10.sp, maxLines = 1)
                 }
                 val rows = if (twoRows) listOf(POWER.take(2), POWER.drop(2)) else listOf(POWER)
                 rows.forEach { row ->

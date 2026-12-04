@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.monitool.app.BuildConfig
 import com.monitool.app.data.BgMode
 import com.monitool.app.data.Settings
+import com.monitool.app.i18n.S
 
 @Composable
 fun SettingsScreen(
@@ -57,14 +58,35 @@ fun SettingsScreen(
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row {
-                Text("← Назад", color = C.cpu, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 16.dp, top = 4.dp, bottom = 4.dp))
-                Text("Налаштування", color = Color.White, fontSize = 20.sp)
+                Text(S.back, color = C.cpu, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 16.dp, top = 4.dp, bottom = 4.dp))
+                Text(S.settings, color = Color.White, fontSize = 20.sp)
+            }
+
+            /* ---- language ---- */
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(S.language, color = Color.White, fontSize = 16.sp)
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        (listOf("" to S.systemLanguage) + com.monitool.app.i18n.Lang.entries.map { it.code to it.native }).forEach { (code, name) ->
+                            val sel = s.lang == code
+                            Text(
+                                name, color = if (sel) Color.Black else Color.White, fontSize = 14.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) C.cpu else Color(0x22FFFFFF))
+                                    .clickable { onChange { it.copy(lang = code) } }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             /* ---- skin ---- */
             GlassCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Дизайн показників", color = Color.White, fontSize = 16.sp)
+                    Text(S.skinDesign, color = Color.White, fontSize = 16.sp)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Skins.all.forEach { sk ->
                             SkinPreview(sk, selected = s.skin == sk.id.name) { onChange { it.copy(skin = sk.id.name) } }
@@ -76,7 +98,7 @@ fun SettingsScreen(
             /* ---- background ---- */
             GlassCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Фон", color = Color.White, fontSize = 16.sp)
+                    Text(S.background, color = Color.White, fontSize = 16.sp)
                     BgMode.entries.forEach { m ->
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
@@ -90,12 +112,12 @@ fun SettingsScreen(
                                 Text(m.title, color = Color.White, fontSize = 15.sp)
                                 Text(m.hint, color = C.dim, fontSize = 12.sp)
                             }
-                            if (m == BgMode.CUSTOM && s.bgMode == BgMode.CUSTOM) Text("Змінити", color = C.cpu, fontSize = 13.sp)
+                            if (m == BgMode.CUSTOM && s.bgMode == BgMode.CUSTOM) Text(S.change, color = C.cpu, fontSize = 13.sp)
                         }
                     }
                     if (s.bgMode != BgMode.SKIN) {
-                        SliderRow("Розмиття", s.bgBlur) { v -> onChange { it.copy(bgBlur = v) } }
-                        SliderRow("Затемнення", s.bgDim) { v -> onChange { it.copy(bgDim = v) } }
+                        SliderRow(S.blur, s.bgBlur) { v -> onChange { it.copy(bgBlur = v) } }
+                        SliderRow(S.dim, s.bgDim) { v -> onChange { it.copy(bgDim = v) } }
                     }
                 }
             }
@@ -103,13 +125,13 @@ fun SettingsScreen(
             /* ---- refresh rate ---- */
             GlassCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Частота оновлення", color = Color.White, fontSize = 16.sp)
+                    Text(S.refreshRate, color = Color.White, fontSize = 16.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(250, 500, 1000, 2000).forEach { ms ->
                             val enabled = ms >= 1000 || fastAllowed
                             val sel = s.rateMs == ms
                             Text(
-                                if (ms < 1000) "$ms мс" else "${ms / 1000} с",
+                                if (ms < 1000) "$ms ${S.ms}" else "${ms / 1000} ${S.sec}",
                                 color = if (sel) Color.Black else if (enabled) Color.White else C.dim,
                                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) C.cpu else Color(0x22FFFFFF))
                                     .clickable(enabled) { onRate(ms) }
@@ -117,14 +139,14 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (!fastAllowed) Text("250 і 500 мс — у Pro", color = C.dim, fontSize = 12.sp)
+                    if (!fastAllowed) Text(S.fastInPro, color = C.dim, fontSize = 12.sp)
                 }
             }
             GlassCard(Modifier.fillMaxWidth()) {
                 Column {
-                    Toggle("Не вимикати екран на дашборді", s.keepScreenOn) { v -> onChange { it.copy(keepScreenOn = v) } }
-                    Toggle("Температура у °F", s.fahrenheit) { v -> onChange { it.copy(fahrenheit = v) } }
-                    Toggle("Автопідключення до останнього ПК", s.autoConnect) { v -> onChange { it.copy(autoConnect = v) } }
+                    Toggle(S.keepScreenOn, s.keepScreenOn) { v -> onChange { it.copy(keepScreenOn = v) } }
+                    Toggle(S.fahrenheit, s.fahrenheit) { v -> onChange { it.copy(fahrenheit = v) } }
+                    Toggle(S.autoConnect, s.autoConnect) { v -> onChange { it.copy(autoConnect = v) } }
                 }
             }
             GlassCard(Modifier.fillMaxWidth()) {
@@ -132,14 +154,13 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("MoniTool ${BuildConfig.VERSION_NAME}" + if (isPro) " · Pro" else "", color = Color.White, modifier = Modifier.weight(1f))
                         if (BuildConfig.SELF_UPDATE) Text(
-                            if (checking) "Перевіряю…" else "Перевірити оновлення", color = C.cpu, fontSize = 14.sp,
+                            if (checking) S.checking else S.checkUpdates, color = C.cpu, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(!checking, onClick = onCheckUpdate).padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
-                    if (BuildConfig.SELF_UPDATE) Toggle("Повідомляти про нові версії", s.checkUpdates) { v -> onChange { it.copy(checkUpdates = v) } }
+                    if (BuildConfig.SELF_UPDATE) Toggle(S.notifyUpdates, s.checkUpdates) { v -> onChange { it.copy(checkUpdates = v) } }
                     Text(
-                        "Показники й керування передаються лише між телефоном і вашим ПК у локальній мережі." +
-                            if (BuildConfig.SELF_UPDATE) " В інтернет додаток звертається тільки до GitHub, щоб дізнатися про нову версію (можна вимкнути вище)." else "",
+                        S.privacy + if (BuildConfig.SELF_UPDATE) S.privacyGithub else "",
                         color = C.dim, fontSize = 13.sp)
                 }
             }

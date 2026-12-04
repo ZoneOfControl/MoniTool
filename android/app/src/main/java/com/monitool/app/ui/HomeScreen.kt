@@ -93,10 +93,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.monitool.app.i18n.S
 
 /**
  * Home: swipeable pages of widgets on a 4 × 6 grid (8 × 3 in landscape).
- * Hold a widget (or tap "Редагувати") and everything starts to jiggle: drag to reorder, hold a dragged widget
+ * Hold a widget (or tap "Edit") and everything starts to jiggle: drag to reorder, hold a dragged widget
  * at the screen edge to move it to the next page, − removes, the corner handle drags the size cell by cell.
  */
 @Composable
@@ -175,17 +176,17 @@ fun HomeScreen(
                     Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp).clip(RoundedCornerShape(50)).background(sk.pillBg)
                         .horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
-                    Pill("＋ Віджет", sk.pillText) { catalog = true }
-                    Pill("＋ Стіл", sk.pillText) {
+                    Pill(S.addWidgetPill, sk.pillText) { catalog = true }
+                    Pill(S.addPagePill, sk.pillText) {
                         val at = pager.currentPage + 1
                         update { l -> l.copy(pages = l.pages.toMutableList().apply { add(at.coerceAtMost(size), Page(Layout.newId(), emptyList())) }) }
                         scope.launch { delay(50); pager.animateScrollToPage(at) }
                     }
-                    if (layout.pages.size > 1) Pill("− Стіл", sk.pillText) {
+                    if (layout.pages.size > 1) Pill(S.removePagePill, sk.pillText) {
                         if (currentPage?.widgets.isNullOrEmpty()) currentPage?.let { p -> update { l -> l.copy(pages = l.pages.filterNot { it.id == p.id }) } }
                         else confirmDelete = true
                     }
-                    Pill("Готово", sk.cpu) { editing = false }
+                    Pill(S.done, sk.cpu) { editing = false }
                 }
             }
 
@@ -196,10 +197,10 @@ fun HomeScreen(
                     Modifier.clip(RoundedCornerShape(50)).background(sk.pillBg).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
-                    Pill("Редагувати", sk.pillText) { editing = true; controls = false }
-                    Pill("Датчики", sk.pillText, onSensors)
-                    Pill("Налаштування", sk.pillText, onSettings)
-                    Pill("Інший ПК", sk.pillText, onLeave)
+                    Pill(S.edit, sk.pillText) { editing = true; controls = false }
+                    Pill(S.sensors, sk.pillText, onSensors)
+                    Pill(S.settings, sk.pillText, onSettings)
+                    Pill(S.otherPc, sk.pillText, onLeave)
                 }
             }
         }
@@ -211,12 +212,12 @@ fun HomeScreen(
         }
         if (confirmDelete) AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Видалити цей стіл?") },
-            text = { Text("Разом з ним зникнуть його віджети: ${currentPage?.widgets?.size ?: 0}.") },
+            title = { Text(S.deletePageQ) },
+            text = { Text(S.deletePageHint(currentPage?.widgets?.size ?: 0)) },
             confirmButton = {
-                TextButton({ confirmDelete = false; currentPage?.let { p -> update { l -> l.copy(pages = l.pages.filterNot { it.id == p.id }) } } }) { Text("Видалити") }
+                TextButton({ confirmDelete = false; currentPage?.let { p -> update { l -> l.copy(pages = l.pages.filterNot { it.id == p.id }) } } }) { Text(S.delete) }
             },
-            dismissButton = { TextButton({ confirmDelete = false }) { Text("Скасувати") } },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text(S.cancel) } },
         )
     }
 }
@@ -270,7 +271,7 @@ private fun PageGrid(
                     .pointerInput(Unit) { detectTapGestures(onTap = { onTapEmpty() }, onLongPress = { onEdit() }) },
             ) {
                 if (page.widgets.isEmpty()) Text(
-                    if (editing) "Порожній стіл. Натисніть «＋ Віджет» угорі." else "Порожній стіл.\nУтримуйте палець, щоб додати віджети.",
+                    if (editing) S.emptyPageEditing else S.emptyPage,
                     color = LocalSkin.current.dim, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center),
                 )
                 resizeId?.let { id ->
@@ -491,7 +492,7 @@ private fun Catalog(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit) {
     val sk = LocalSkin.current
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xF2141018)) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
-            item { Text("Додати віджет", color = Color.White, fontSize = 22.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+            item { Text(S.addWidget, color = Color.White, fontSize = 22.sp, modifier = Modifier.padding(bottom = 8.dp)) }
             WidgetGroup.entries.forEach { g ->
                 item(g.name) {
                     Text(g.title.uppercase(), color = C.dim, fontSize = 12.sp, letterSpacing = 1.sp,
@@ -508,7 +509,7 @@ private fun Catalog(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit) {
                             Text(t.title, color = Color.White, fontSize = 16.sp)
                             Text(t.hint, color = C.dim, fontSize = 12.sp)
                         }
-                        Text("від ${t.min}", color = C.dim, fontSize = 11.sp)
+                        Text(S.from(t.min.toString()), color = C.dim, fontSize = 11.sp)
                     }
                 }
             }

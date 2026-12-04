@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.monitool.app.data.FoundPc
 import com.monitool.app.data.SavedPc
+import com.monitool.app.i18n.S
 
 /** Direct download of the newest Windows agent: opening it on the PC starts the download right away. */
 private const val AGENT_URL = "https://github.com/ZoneOfControl/MoniTool/releases/latest/download/MoniToolAgent.exe"
@@ -55,17 +56,17 @@ private const val AGENT_URL = "https://github.com/ZoneOfControl/MoniTool/release
 private fun shareAgentLink(context: Context) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "MoniTool Agent для Windows")
-        putExtra(Intent.EXTRA_TEXT, "MoniTool Agent для Windows (відкрийте на компʼютері, файл завантажиться):\n$AGENT_URL")
+        putExtra(Intent.EXTRA_SUBJECT, S.agentForWindows)
+        putExtra(Intent.EXTRA_TEXT, S.agentShareText + "\n$AGENT_URL")
     }
-    context.startActivity(Intent.createChooser(send, "Надіслати посилання на ПК"))
+    context.startActivity(Intent.createChooser(send, S.sendLinkToPc))
 }
 
 private fun copyAgentLink(context: Context) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("MoniTool Agent", AGENT_URL))
     // Android 13+ shows its own "copied" confirmation.
-    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Посилання скопійовано", Toast.LENGTH_SHORT).show()
+    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, S.linkCopied, Toast.LENGTH_SHORT).show()
 }
 
 private data class PairTarget(val host: String, val port: Int, val name: String, val id: String)
@@ -88,77 +89,73 @@ fun ConnectScreen(
     ) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("MoniTool", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light)
-            Text("Моніторинг ПК по Wi-Fi", color = C.dim, fontSize = 15.sp)
+            Text(S.tagline, color = C.dim, fontSize = 15.sp)
 
             if (lastError != null) {
                 GlassCard(Modifier.fillMaxWidth()) { Text(lastError.message, color = C.warn, fontSize = 14.sp) }
             }
 
             if (saved.isNotEmpty()) {
-                Section("Мої ПК")
+                Section(S.myPcs)
                 saved.forEach { pc ->
                     val online = found.any { it.id == pc.id }
-                    PcRow(pc.name, "${pc.host}:${pc.port}", if (online) "у мережі" else null,
+                    PcRow(pc.name, "${pc.host}:${pc.port}", if (online) S.online else null,
                         onClick = { onOpen(pc) }, onLongClick = { forget = pc })
                 }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Section("Знайдено в мережі", Modifier.weight(1f))
+                Section(S.foundOnNetwork, Modifier.weight(1f))
                 if (scanning) CircularProgressIndicator(Modifier.size(18.dp), color = C.cpu, strokeWidth = 2.dp)
-                else Text("Оновити", color = C.cpu, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onScan).padding(6.dp))
+                else Text(S.refresh, color = C.cpu, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onScan).padding(6.dp))
             }
             val fresh = found.filter { f -> saved.none { it.id == f.id } }
             if (fresh.isEmpty() && !scanning) {
                 GlassCard(Modifier.fillMaxWidth()) { Column {
                     Text(
-                        "Нових ПК не знайдено. Щоб підключити компʼютер:\n\n" +
-                            "1. Надішліть собі посилання на MoniTool Agent і відкрийте його на ПК з Windows:",
+                        S.noNewPcs,
                         color = C.dim, fontSize = 14.sp, lineHeight = 20.sp,
                     )
                     Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Надіслати посилання", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                        Text(S.sendLink, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(C.cpu).clickable { shareAgentLink(context) }
                                 .padding(horizontal = 16.dp, vertical = 10.dp))
-                        Text("Скопіювати", color = C.cpu, fontSize = 15.sp,
+                        Text(S.copy, color = C.cpu, fontSize = 15.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).clickable { copyAgentLink(context) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp))
                     }
                     Text(
-                        "2. Запустіть завантажений MoniToolAgent.exe. Якщо Windows покаже «Windows захистила ваш ПК» — " +
-                            "«Докладніше» → «Однаково запустити». На запит прав адміністратора натисніть «Так»: " +
-                            "без них не видно температур і вентиляторів.\n" +
-                            "3. Тримайте телефон у тій самій Wi-Fi мережі: ПК зʼявиться тут, введіть код з його екрана.",
+                        S.installSteps,
                         color = C.dim, fontSize = 14.sp, lineHeight = 20.sp,
                     )
                 } }
             }
             fresh.forEach { f ->
-                PcRow(f.name, f.host, "новий", onClick = { pairing = PairTarget(f.host, f.port, f.name, f.id) })
+                PcRow(f.name, f.host, S.newPc, onClick = { pairing = PairTarget(f.host, f.port, f.name, f.id) })
             }
 
-            Text("Ввести IP вручну", color = C.cpu, fontSize = 14.sp,
+            Text(S.enterIp, color = C.cpu, fontSize = 14.sp,
                 modifier = Modifier.clickable { manual = true }.padding(vertical = 6.dp))
         }
     }
 
     pairing?.let { t ->
-        CodeDialog("Підключення до ${t.name}", askAddress = false,
+        CodeDialog(S.connectingTo(t.name), askAddress = false,
             onDismiss = { pairing = null },
             onOk = { _, code -> pairing = null; onPair(t.host, t.port, t.name, t.id, code) })
     }
     if (manual) {
-        CodeDialog("Підключення за IP", askAddress = true,
+        CodeDialog(S.connectByIp, askAddress = true,
             onDismiss = { manual = false },
             onOk = { addr, code -> manual = false; onPairManual(addr, code) })
     }
     forget?.let { pc ->
         AlertDialog(
             onDismissRequest = { forget = null },
-            title = { Text("Забути ${pc.name}?") },
-            text = { Text("Щоб підключитися знову, знадобиться код з ПК.") },
-            confirmButton = { TextButton({ onForget(pc); forget = null }) { Text("Забути") } },
-            dismissButton = { TextButton({ forget = null }) { Text("Скасувати") } },
+            title = { Text(S.forgetQ(pc.name)) },
+            text = { Text(S.forgetHint) },
+            confirmButton = { TextButton({ onForget(pc); forget = null }) { Text(S.forget) } },
+            dismissButton = { TextButton({ forget = null }) { Text(S.cancel) } },
         )
     }
 }
@@ -191,18 +188,18 @@ private fun CodeDialog(title: String, askAddress: Boolean, onDismiss: () -> Unit
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Введіть 6-значний код, який показує MoniTool Agent на ПК (значок у треї → «Підключити телефон»).")
+                Text(S.codePrompt)
                 if (askAddress) {
-                    OutlinedTextField(addr, { addr = it.trim() }, label = { Text("IP ПК, напр. 192.168.0.10") }, singleLine = true,
+                    OutlinedTextField(addr, { addr = it.trim() }, label = { Text(S.pcIpHint) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 }
-                OutlinedTextField(code, { v -> code = v.filter(Char::isDigit).take(6) }, label = { Text("Код") }, singleLine = true,
+                OutlinedTextField(code, { v -> code = v.filter(Char::isDigit).take(6) }, label = { Text(S.code) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     colors = OutlinedTextFieldDefaults.colors())
                 Spacer(Modifier.height(2.dp))
             }
         },
-        confirmButton = { TextButton({ onOk(addr, code) }, enabled = valid) { Text("Підключити") } },
-        dismissButton = { TextButton(onDismiss) { Text("Скасувати") } },
+        confirmButton = { TextButton({ onOk(addr, code) }, enabled = valid) { Text(S.connect) } },
+        dismissButton = { TextButton(onDismiss) { Text(S.cancel) } },
     )
 }

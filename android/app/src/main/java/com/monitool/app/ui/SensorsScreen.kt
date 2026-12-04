@@ -22,13 +22,8 @@ import androidx.compose.ui.unit.sp
 import com.monitool.app.data.Sensor
 import com.monitool.app.data.Settings
 import com.monitool.app.data.Snapshot
+import com.monitool.app.i18n.S
 
-private val typeNames = mapOf(
-    "Temperature" to "Температури", "Load" to "Навантаження", "Clock" to "Частоти", "Power" to "Потужність",
-    "Voltage" to "Напруги", "Fan" to "Вентилятори", "Control" to "Керування вентиляторами", "SmallData" to "Памʼять",
-    "Data" to "Дані", "Throughput" to "Швидкість", "Current" to "Струм", "Level" to "Рівень", "Frequency" to "Частота",
-    "Energy" to "Енергія", "Factor" to "Коефіцієнт", "Flow" to "Потік", "TimeSpan" to "Час",
-)
 
 fun fmtSensor(type: String, v: Double?, f: Boolean): String {
     if (v == null) return "—"
@@ -58,28 +53,28 @@ private sealed interface Row_ {
 fun SensorsScreen(snap: Snapshot?, settings: Settings, locked: Boolean, onBack: () -> Unit) {
     val rows = buildList<Row_> {
         snap?.top?.takeIf { it.isNotEmpty() }?.let { top ->
-            add(Row_.Head("Топ процесів"))
+            add(Row_.Head(S.topProcesses))
             top.forEach { add(Row_.Item(Sensor("", "proc", it.name, it.cpu, it.mem, null))) }
         }
         snap?.sensors.orEmpty().groupBy { it.hw }.forEach { (hw, list) ->
             add(Row_.Head(hw))
             list.groupBy { it.type }.forEach { (type, items) ->
-                add(Row_.Sub(typeNames[type] ?: type))
+                add(Row_.Sub(S.sensorType(type)))
                 items.forEach { add(Row_.Item(it)) }
             }
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-            Text("← Назад", color = C.cpu, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 16.dp, top = 4.dp, bottom = 4.dp))
-            Text("Усі датчики", color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f))
+            Text(S.back, color = C.cpu, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 16.dp, top = 4.dp, bottom = 4.dp))
+            Text(S.allSensors, color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f))
         }
         if (locked) {
-            GlassCard(Modifier.fillMaxWidth()) { Text("Повний список датчиків доступний у MoniTool Pro.", color = Color.White) }
+            GlassCard(Modifier.fillMaxWidth()) { Text(S.sensorsPro, color = Color.White) }
             return
         }
         if (rows.isEmpty()) {
-            Text("Чекаю на дані від ПК…", color = C.dim, modifier = Modifier.padding(top = 20.dp))
+            Text(S.waitingForData, color = C.dim, modifier = Modifier.padding(top = 20.dp))
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(rows) { r ->

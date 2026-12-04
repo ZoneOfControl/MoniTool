@@ -3,59 +3,62 @@ package com.monitool.app.data
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import com.monitool.app.i18n.S
 
 /** Widget sizes are in grid cells: the grid is 4 × 6 cells in portrait and 8 × 3 in landscape. */
 data class Span(val w: Int, val h: Int) {
     override fun toString() = "$w×$h"
 }
 
-enum class WidgetGroup(val title: String) {
-    TIME("Час"),
-    PC("Компʼютер"),
-    REMOTE("Пульт"),
-    PHONE("Телефон"),
+enum class WidgetGroup {
+    TIME, PC, REMOTE, PHONE;
+
+    val title: String get() = S.groupTitle(this)
 }
 
 /**
  * Every widget the catalog offers. [def] is the size it is added with, [min] the smallest it can be dragged to
  * (it can grow up to [MAX_W] × [MAX_H]);
  * [deck] widgets need the remote state from the PC; [holdToEdit] = false for surfaces that use a long press
- * themselves (the trackpad drags on a hold), those are edited via the "Редагувати" button.
+ * themselves (the trackpad drags on a hold), those are edited via the "Edit" button.
  */
 enum class WidgetType(
-    val title: String, val hint: String, val group: WidgetGroup, val def: Span, val min: Span,
+    val group: WidgetGroup, val def: Span, val min: Span,
     val deck: Boolean = false, val holdToEdit: Boolean = true,
 ) {
-    CLOCK("Годинник", "Час, дата, пінг і зʼєднання з ПК", WidgetGroup.TIME, Span(4, 2), Span(2, 1)),
-    ANALOG("Стрілковий годинник", "Циферблат у стилі скіна", WidgetGroup.TIME, Span(2, 2), Span(1, 1)),
-    CALENDAR("Календар", "Місяць із сьогоднішнім днем", WidgetGroup.TIME, Span(2, 2), Span(2, 2)),
-    STOPWATCH("Секундомір", "Старт, пауза, скидання", WidgetGroup.TIME, Span(2, 1), Span(2, 1)),
+    CLOCK(WidgetGroup.TIME, Span(4, 2), Span(2, 1)),
+    ANALOG(WidgetGroup.TIME, Span(2, 2), Span(1, 1)),
+    CALENDAR(WidgetGroup.TIME, Span(2, 2), Span(2, 2)),
+    STOPWATCH(WidgetGroup.TIME, Span(2, 1), Span(2, 1)),
 
-    TEMPS("Температури", "CPU, GPU, hotspot, SSD, вентилятор, диск", WidgetGroup.PC, Span(4, 2), Span(2, 2)),
-    CPU("CPU", "Навантаження, частота, потужність", WidgetGroup.PC, Span(2, 1), Span(1, 1)),
-    GPU("GPU", "Навантаження, VRAM, потужність", WidgetGroup.PC, Span(2, 1), Span(1, 1)),
-    RAM("RAM", "Зайнята памʼять", WidgetGroup.PC, Span(2, 1), Span(1, 1)),
-    NET("Мережа", "Швидкість завантаження й віддачі", WidgetGroup.PC, Span(2, 1), Span(1, 1)),
-    CORES("Ядра CPU", "Навантаження й температура кожного ядра", WidgetGroup.PC, Span(4, 2), Span(2, 1)),
-    DISKS("Диски", "Заповненість томів, температура й швидкість", WidgetGroup.PC, Span(2, 2), Span(2, 1)),
-    TOP("Топ процесів", "Хто зараз навантажує ПК", WidgetGroup.PC, Span(2, 2), Span(2, 2)),
-    FANS("Вентилятори", "Оберти кожного вентилятора", WidgetGroup.PC, Span(2, 2), Span(2, 1)),
-    PING("Пінг", "Затримка, джитер і втрати пакетів", WidgetGroup.PC, Span(2, 1), Span(2, 1)),
-    SYSTEM("Система", "Назва ПК, Windows, аптайм, процеси", WidgetGroup.PC, Span(2, 1), Span(2, 1)),
-    PC_BATTERY("Батарея ноутбука", "Заряд і живлення ПК", WidgetGroup.PC, Span(1, 1), Span(1, 1)),
-    APP("Що відкрито", "Програма або гра на передньому плані", WidgetGroup.PC, Span(2, 1), Span(2, 1)),
+    TEMPS(WidgetGroup.PC, Span(4, 2), Span(2, 2)),
+    CPU(WidgetGroup.PC, Span(2, 1), Span(1, 1)),
+    GPU(WidgetGroup.PC, Span(2, 1), Span(1, 1)),
+    RAM(WidgetGroup.PC, Span(2, 1), Span(1, 1)),
+    NET(WidgetGroup.PC, Span(2, 1), Span(1, 1)),
+    CORES(WidgetGroup.PC, Span(4, 2), Span(2, 1)),
+    DISKS(WidgetGroup.PC, Span(2, 2), Span(2, 1)),
+    TOP(WidgetGroup.PC, Span(2, 2), Span(2, 2)),
+    FANS(WidgetGroup.PC, Span(2, 2), Span(2, 1)),
+    PING(WidgetGroup.PC, Span(2, 1), Span(2, 1)),
+    SYSTEM(WidgetGroup.PC, Span(2, 1), Span(2, 1)),
+    PC_BATTERY(WidgetGroup.PC, Span(1, 1), Span(1, 1)),
+    APP(WidgetGroup.PC, Span(2, 1), Span(2, 1)),
 
-    NOW_PLAYING("Зараз грає", "Трек, обкладинка, ⏮ ⏯ ⏭", WidgetGroup.REMOTE, Span(4, 2), Span(2, 1), deck = true),
-    VOLUME("Гучність ПК", "Повзунок або ручка, вимкнення звуку", WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
-    PINS("Програми", "Запуск програм з панелі задач ПК", WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
-    TRACKPAD("Тачпад", "Миша ПК: дотик, два пальці, перетягування", WidgetGroup.REMOTE, Span(4, 2), Span(2, 2), deck = true, holdToEdit = false),
-    KEYBOARD("Клавіатура", "Надрукувати текст на ПК", WidgetGroup.REMOTE, Span(4, 1), Span(3, 1), deck = true),
-    HOTKEYS("Гарячі клавіші", "Робочий стіл, Alt+Tab, скріншот…", WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
-    MEDIA_KEYS("Медіакнопки", "Лише ⏮ ⏯ ⏭ без обкладинки", WidgetGroup.REMOTE, Span(2, 1), Span(2, 1), deck = true),
-    POWER("Живлення", "Блокування, сон, перезапуск, вимкнення", WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
+    NOW_PLAYING(WidgetGroup.REMOTE, Span(4, 2), Span(2, 1), deck = true),
+    VOLUME(WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
+    PINS(WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
+    TRACKPAD(WidgetGroup.REMOTE, Span(4, 2), Span(2, 2), deck = true, holdToEdit = false),
+    KEYBOARD(WidgetGroup.REMOTE, Span(4, 1), Span(3, 1), deck = true),
+    HOTKEYS(WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
+    MEDIA_KEYS(WidgetGroup.REMOTE, Span(2, 1), Span(2, 1), deck = true),
+    POWER(WidgetGroup.REMOTE, Span(4, 1), Span(2, 1), deck = true),
 
-    PHONE_BATTERY("Батарея телефона", "Заряд і температура цього телефона", WidgetGroup.PHONE, Span(1, 1), Span(1, 1)),
+    PHONE_BATTERY(WidgetGroup.PHONE, Span(1, 1), Span(1, 1)),
     ;
+
+    val title: String get() = S.widgetTitle(this)
+    val hint: String get() = S.widgetHint(this)
 
     companion object {
         fun of(name: String) = entries.firstOrNull { it.name == name }

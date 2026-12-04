@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.monitool.app.i18n.S
 
 enum class Screen { Connect, Dashboard, Sensors, Settings }
 
@@ -110,6 +111,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // the chosen language; Compose texts read it and redraw when it changes
+        viewModelScope.launch { prefs.settings.collect { com.monitool.app.i18n.I18n.lang = com.monitool.app.i18n.Lang.resolve(it.lang) } }
         startBackgroundLoop()
         client.setRate(prefs.settings.value.rateMs)
         val last = prefs.pcs.value.firstOrNull { it.id == prefs.lastPcId }
@@ -174,15 +177,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val r = com.monitool.app.data.Updater.latest()
             _checking.value = false
             when {
-                r == null -> if (manual) toast("Не вдалося перевірити: немає звʼязку з GitHub")
+                r == null -> if (manual) toast(S.noGithub)
                 !com.monitool.app.data.Updater.isNewer(r.version, BuildConfig.VERSION_NAME) ->
-                    if (manual) toast("У вас остання версія ${BuildConfig.VERSION_NAME}")
+                    if (manual) toast(S.upToDate(BuildConfig.VERSION_NAME))
                 manual || r.version !in dismissed -> if (_update.value?.release?.version != r.version) _update.value = Update.Available(r)
             }
         }
     }
 
-    /** «Оновити» in the dialog: download, then the system installer. */
+    /** "Update" in the dialog: download, then the system installer. */
     fun startUpdate() {
         val u = _update.value ?: return
         val app = getApplication<Application>()
@@ -200,7 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 install(f)
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@launch
-                _update.value = Update.Failed(u.release, "Не вдалося завантажити: ${e.message ?: e.javaClass.simpleName}")
+                _update.value = Update.Failed(u.release, S.downloadFailed(e.message ?: e.javaClass.simpleName))
             }
         }
     }
@@ -208,7 +211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun install(f: java.io.File) {
         val app = getApplication<Application>()
         if (!com.monitool.app.data.Updater.canInstall(app)) {
-            toast("Увімкніть «Дозволити з цього джерела» і поверніться: встановлення почнеться саме")
+            toast(S.allowSource)
             installWhenAllowed = true
             com.monitool.app.data.Updater.askInstallPermission(app)
             return

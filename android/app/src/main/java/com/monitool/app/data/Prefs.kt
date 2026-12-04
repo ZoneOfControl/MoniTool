@@ -5,14 +5,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import com.monitool.app.i18n.S
 
 /** Where the dashboard background comes from. */
-enum class BgMode(val title: String, val hint: String) {
-    SKIN("Стиль скіна", "Фон, намальований для вибраного скіна"),
-    CUSTOM("Своя картинка", "Будь-яке фото з телефона"),
-    PC_WALLPAPER("Як на ПК", "Шпалери робочого столу; змінюються разом з ними"),
-    GAME("Під гру", "Арт гри, у яку ви граєте; інакше шпалери ПК"),
-    FULLSCREEN("Під повноекранну програму", "Гра або будь-яка програма на весь екран; інакше шпалери ПК"),
+enum class BgMode {
+    SKIN, CUSTOM, PC_WALLPAPER, GAME, FULLSCREEN;
+
+    val title: String get() = S.bgTitle(this)
+    val hint: String get() = S.bgHint(this)
 }
 
 data class Settings(
@@ -30,6 +30,8 @@ data class Settings(
     val bgDim: Float = 0.35f,
     /** bumped every time the custom picture is replaced, so it reloads */
     val customBgVersion: Int = 0,
+    /** language code (see Lang); "" = the phone's language */
+    val lang: String = "",
 )
 
 /** Small persistent store: paired PCs and user settings. */
@@ -76,6 +78,7 @@ class Prefs(context: Context) {
             .putFloat("bgBlur", s.bgBlur)
             .putFloat("bgDim", s.bgDim)
             .putInt("customBgVersion", s.customBgVersion)
+            .putString("lang", s.lang)
             .apply()
         _settings.value = s
     }
@@ -108,5 +111,6 @@ class Prefs(context: Context) {
         bgBlur = sp.getFloat("bgBlur", 0.35f),
         bgDim = sp.getFloat("bgDim", 0.35f),
         customBgVersion = sp.getInt("customBgVersion", 0),
+        lang = sp.getString("lang", "") ?: "",
     )
 }

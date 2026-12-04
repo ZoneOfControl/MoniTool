@@ -15,6 +15,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import com.monitool.app.i18n.S
 
 sealed interface ConnState {
     data object Idle : ConnState
@@ -49,6 +50,8 @@ class AgentClient(
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
         .pingInterval(10, TimeUnit.SECONDS)
+        // send every small message (a trackpad move) at once instead of letting TCP bunch them up
+        .socketFactory(NoDelaySocketFactory)
         .build()
 
     private val _state = MutableStateFlow<ConnState>(ConnState.Idle)
@@ -164,12 +167,12 @@ class AgentClient(
                 if (gen != my) return@launch
                 if (reason == "bad_code" || reason == "bad_token") {
                     _state.value = ConnState.Failed(
-                        if (reason == "bad_code") "Неправильний код" else "ПК більше не впізнає цей телефон. Підключіться заново з кодом.",
+                        if (reason == "bad_code") S.wrongCode else S.pcForgotPhone,
                         needsPairing = true,
                     )
                     return@launch
                 }
-                _state.value = ConnState.Failed(reason ?: "Зʼєднання втрачено, перепідключення…")
+                _state.value = ConnState.Failed(reason ?: S.connectionLost)
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(8000)
             }
@@ -240,7 +243,19 @@ class AgentClient(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            closed.complete("Не вдається підключитися до ПК (${t.javaClass.simpleName})")
+            closed.complete(S.cannotConnect(t.javaClass.simpleName))
         }
     }
+}
+
+private object NoDelaySocketFactory : javax.net.SocketFactory() {
+    private val base = javax.net.SocketFactory.getDefault()
+    private fun java.net.Socket.fast() = apply { tcpNoDelay = true }
+    override fun createSocket() = base.createSocket().fast()
+    override fun createSocket(host: String, port: Int) = base.createSocket(host, port).fast()
+    override fun createSocket(host: String, port: Int, local: java.net.InetAddress, localPort: Int) =
+        base.createSocket(host, port, local, localPort).fast()
+    override fun createSocket(host: java.net.InetAddress, port: Int) = base.createSocket(host, port).fast()
+    override fun createSocket(host: java.net.InetAddress, port: Int, local: java.net.InetAddress, localPort: Int) =
+        base.createSocket(host, port, local, localPort).fast()
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import com.monitool.app.i18n.S
 
 object C {
     val bg = Color(0xFF120C18)
@@ -109,7 +110,7 @@ fun temp(c: Double?, fahrenheit: Boolean): String =
 
 fun uptime(s: Long): String {
     val d = s / 86400; val h = s % 86400 / 3600; val m = s % 3600 / 60
-    return (if (d > 0) "${d}д " else "") + "${h}г ${m}хв"
+    return S.uptime(d, h, m)
 }
 
 /** Colour that turns orange/red as a temperature climbs. */

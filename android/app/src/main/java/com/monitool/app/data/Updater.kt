@@ -15,6 +15,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
+import com.monitool.app.i18n.S
 
 /** A published version on GitHub Releases that has a phone APK attached. */
 data class Release(
@@ -95,7 +96,7 @@ object Updater {
                 }
             }
         }
-        if (r.sha256 != null && sha256(part) != r.sha256) { part.delete(); error("файл пошкоджений") }
+        if (r.sha256 != null && sha256(part) != r.sha256) { part.delete(); error(S.fileCorrupted) }
         part.renameTo(f)
         f
     }

@@ -17,15 +17,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monitool.app.AppViewModel.Update
 import com.monitool.app.BuildConfig
+import com.monitool.app.i18n.S
 
-/** «Доступна нова версія»: the notes from GitHub, then download progress, then Android's installer. */
+/** "A new version is available": the notes from GitHub, then download progress, then Android's installer. */
 @Composable
 fun UpdateDialog(u: Update, onUpdate: () -> Unit, onLater: () -> Unit) {
     val r = u.release
     AlertDialog(
         onDismissRequest = { if (u !is Update.Downloading) onLater() },
         containerColor = Color(0xFF1C1626),
-        title = { Text("Доступна нова версія", color = Color.White) },
+        title = { Text(S.newVersion, color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${BuildConfig.VERSION_NAME} → ${r.version}", color = C.cpu, fontSize = 16.sp)
@@ -37,26 +38,26 @@ fun UpdateDialog(u: Update, onUpdate: () -> Unit, onLater: () -> Unit) {
                 when (u) {
                     is Update.Downloading -> {
                         LinearProgressIndicator({ u.progress }, Modifier.fillMaxWidth(), color = C.cpu, trackColor = Color(0x33FFFFFF))
-                        Text("Завантаження ${(u.progress * 100).toInt()}% з ${r.size / 1_048_576} МБ", color = C.dim, fontSize = 12.sp)
+                        Text(S.downloading((u.progress * 100).toInt(), r.size / 1_048_576), color = C.dim, fontSize = 12.sp)
                     }
-                    is Update.Ready -> Text("Завантажено. Підтвердіть встановлення у вікні Android: налаштування й ПК збережуться.",
+                    is Update.Ready -> Text(S.downloaded,
                         color = C.dim, fontSize = 12.sp)
                     is Update.Failed -> Text(u.message, color = C.warn, fontSize = 13.sp)
-                    is Update.Available -> Text("${r.size / 1_048_576} МБ з GitHub", color = C.dim, fontSize = 12.sp)
+                    is Update.Available -> Text(S.mbFromGithub(r.size / 1_048_576), color = C.dim, fontSize = 12.sp)
                 }
             }
         },
         confirmButton = {
             TextButton(onUpdate, enabled = u !is Update.Downloading) {
                 Text(when (u) {
-                    is Update.Ready -> "Встановити"
-                    is Update.Failed -> "Ще раз"
-                    else -> "Оновити"
+                    is Update.Ready -> S.install
+                    is Update.Failed -> S.tryAgain
+                    else -> S.update
                 }, color = if (u is Update.Downloading) C.dim else C.cpu, fontSize = 16.sp)
             }
         },
         dismissButton = {
-            TextButton(onLater) { Text(if (u is Update.Downloading) "Скасувати" else "Пізніше", color = C.dim) }
+            TextButton(onLater) { Text(if (u is Update.Downloading) S.cancel else S.later, color = C.dim) }
         },
     )
 }

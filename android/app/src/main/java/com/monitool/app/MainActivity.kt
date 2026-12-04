@@ -34,6 +34,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // the phone's language may have changed while we were away ("" = follow it)
+        com.monitool.app.i18n.I18n.lang = com.monitool.app.i18n.Lang.resolve(vm.prefs.settings.value.lang)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = C.cpu)) {
                 val bg by vm.background.collectAsStateWithLifecycle()
@@ -67,8 +69,38 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /**
+     * While the dashboard is open, Wi-Fi stays out of power save: otherwise Android holds packets and sends them
+     * in bursts every ~100 ms, and the trackpad moves the PC's pointer in jerks. Released when the app is hidden.
+     */
+    private val wifiLock by lazy {
+        val wm = applicationContext.getSystemService(WIFI_SERVICE) as android.net.wifi.WifiManager
+        @Suppress("DEPRECATION")
+        val mode = if (android.os.Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wm.createWifiLock(mode, "MoniTool:dashboard").apply { setReferenceCounted(false) }
+    }
+    private var onDashboard = false
+
+    private fun syncWifiLock() = runCatching {
+        val want = onDashboard && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        if (want && !wifiLock.isHeld) wifiLock.acquire() else if (!want && wifiLock.isHeld) wifiLock.release()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        syncWifiLock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (wifiLock.isHeld) wifiLock.release()
+    }
+
     /** Full screen + keep-awake only while the dashboard is visible. */
     fun dashboardMode(on: Boolean, keepOn: Boolean) {
+        onDashboard = on
+        syncWifiLock()
         val ctl = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
             ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

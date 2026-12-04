@@ -53,8 +53,8 @@ import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.monitool.app.i18n.S
 
-private val uk = Locale.forLanguageTag("uk")
 
 @Composable
 fun Pill(text: String, color: Color = Color.White, onClick: () -> Unit) {
@@ -87,9 +87,9 @@ internal fun ClockCard(state: ConnState, snap: Snapshot?, rtt: Double?, modifier
                         append(snap?.sys?.host ?: state.pc.name)
                         snap?.fg?.takeIf { it.full || it.isGame }?.let { append(" · ").append(it.name) }
                     }
-                    is ConnState.Connecting -> Color(0xFFFFC94A) to "Підключення до ${state.name}…"
+                    is ConnState.Connecting -> Color(0xFFFFC94A) to S.connectingToDots(state.name)
                     is ConnState.Failed -> sk.warn to state.message
-                    ConnState.Idle -> sk.dim to "Не підключено"
+                    ConnState.Idle -> sk.dim to S.notConnected
                 }
                 Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
                 Spacer(Modifier.width(6.dp))
@@ -114,15 +114,15 @@ internal fun ClockCard(state: ConnState, snap: Snapshot?, rtt: Double?, modifier
                         ),
                         maxLines = 1,
                     )
-                    Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", uk)),
+                    Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", com.monitool.app.i18n.I18n.locale)),
                         fontSize = (size.value * 0.17f).coerceIn(13f, 22f).sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Stat("Інтернет", snap?.net?.ping?.let { "%.0f мс".format(it) } ?: "—",
-                    snap?.net?.let { n -> listOfNotNull(n.jitter?.let { "±%.0f".format(it) }, n.loss?.takeIf { it > 0 }?.let { "втрати %.0f%%".format(it) }).joinToString(" ") })
-                Stat("До ПК", rtt?.let { "%.0f мс".format(it) } ?: "—", "Wi-Fi")
-                snap?.sys?.let { Stat("Аптайм", uptime(it.uptime), null) }
+                Stat(S.internet, snap?.net?.ping?.let { S.msValue(it) } ?: "—",
+                    snap?.net?.let { n -> listOfNotNull(n.jitter?.let { "±%.0f".format(it) }, n.loss?.takeIf { it > 0 }?.let { S.loss(it) }).joinToString(" ") })
+                Stat(S.toPcLabel, rtt?.let { S.msValue(it) } ?: "—", "Wi-Fi")
+                snap?.sys?.let { Stat(S.uptimeLabel, uptime(it.uptime), null) }
             }
         }
     }
@@ -146,8 +146,8 @@ internal fun TempsCard(snap: Snapshot?, s: Settings, modifier: Modifier) {
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row {
-                Label("Температури", Modifier.weight(1f))
-                if (snap?.sys?.admin == false) Text("запустіть агент від адміна", color = sk.warn, fontSize = 11.sp)
+                Label(S.temperatures, Modifier.weight(1f))
+                if (snap?.sys?.admin == false) Text(S.runAgentAsAdmin, color = sk.warn, fontSize = 11.sp)
             }
             val g = snap?.gpus?.firstOrNull()
             val hotDisk = snap?.disks?.mapNotNull { it.temp }?.maxOrNull()
@@ -160,13 +160,13 @@ internal fun TempsCard(snap: Snapshot?, s: Settings, modifier: Modifier) {
             Row(Modifier.fillMaxWidth()) {
                 TempTile("SSD", hotDisk, s, sk.disk, Modifier.weight(1f))
                 Column(Modifier.weight(1f)) {
-                    Label("Вентилятор")
+                    Label(S.fan)
                     Text(fan?.let { "%.0f".format(it.rpm) } ?: g?.fan?.let { "%.0f%%".format(it) } ?: "—", style = sk.numStyle(24.sp))
                     Text(if (fan != null) "RPM" else "", color = sk.dim, fontSize = 10.sp)
                 }
                 Column(Modifier.weight(1f)) {
                     val d = snap?.volumes?.firstOrNull()
-                    Label("Диск " + (d?.name ?: ""))
+                    Label(S.disk + (d?.name ?: ""))
                     Text(d?.let { "%.0f%%".format(100 * it.used / it.total) } ?: "—", style = sk.numStyle(24.sp))
                     SkinBar(d?.let { (it.used / it.total).toFloat() } ?: 0f, sk.disk)
                 }
@@ -264,7 +264,7 @@ internal fun GpuCard(snap: Snapshot?, h: History, s: Settings, m: Modifier) {
     MetricCard(
         "GPU", if (g?.temp != null) temp(g.temp, s.fahrenheit) else "",
         sk.gpu, g?.load?.let { "%.0f".format(it) } ?: "–", "%",
-        if (g == null) "немає даних" else listOfNotNull(
+        if (g == null) S.noData else listOfNotNull(
             g.power?.let { "%.0f W".format(it) }, g.clock?.let { "%.0f MHz".format(it) },
             g.memUsed?.let { u -> g.memTotal?.let { "VRAM %.1f/%.0f GB".format(u / 1024, it / 1024) } },
         ).joinToString(" · ").ifEmpty { g.name },
@@ -278,7 +278,7 @@ internal fun RamCard(snap: Snapshot?, h: History, m: Modifier) {
     val r = snap?.ram
     MetricCard(
         "RAM", r?.let { "%.0f%%".format(it.load) } ?: "", sk.ram,
-        r?.let { gb(it.used) } ?: "–", "GB", r?.let { "з ${gb(it.total)} GB" } ?: "",
+        r?.let { gb(it.used) } ?: "–", "GB", r?.let { S.ofGb(gb(it.total)) } ?: "",
         pct(r?.load), h["ram"], m,
         dialLabels = listOf("0", r?.let { gb(it.total / 2).substringBefore('.') } ?: "", r?.let { gb(it.total).substringBefore('.') } ?: ""),
     )
@@ -291,7 +291,7 @@ internal fun NetCard(snap: Snapshot?, h: History, m: Modifier) {
     val (v, u) = speed(n?.down ?: 0.0)
     val top = maxOf(h["down"].maxOrNull() ?: 0f, h["up"].maxOrNull() ?: 0f, 64 * 1024f) * 1.15f
     MetricCard(
-        "Мережа", "", sk.net, if (n == null) "–" else "↓$v", " $u", n?.let { "↑ " + speedStr(it.up) } ?: "",
+        S.network, "", sk.net, if (n == null) "–" else "↓$v", " $u", n?.let { "↑ " + speedStr(it.up) } ?: "",
         ((n?.down ?: 0.0) / top).toFloat(), h["down"], m, max = null, second = h["up"],
         dialLabels = listOf("0", "", speed(top.toDouble()).let { it.first.substringBefore('.') + " " + it.second.removeSuffix("/s") }),
     )

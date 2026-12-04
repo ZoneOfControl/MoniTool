@@ -69,6 +69,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import com.monitool.app.i18n.S
 
 /** Everything a widget may draw from or act on. */
 class WidgetEnv(
@@ -83,7 +84,6 @@ class WidgetEnv(
     val onVolume: (Double) -> Unit,
 )
 
-private val uk = Locale.forLanguageTag("uk")
 
 @Composable
 fun WidgetContent(w: Widget, env: WidgetEnv, modifier: Modifier) {
@@ -116,7 +116,7 @@ fun WidgetContent(w: Widget, env: WidgetEnv, modifier: Modifier) {
         WidgetType.VOLUME -> DeckGate(env.deck, modifier) { VolumeCard(it, env.onVolume, env.send, modifier) }
         WidgetType.PINS -> DeckGate(env.deck, modifier) {
             if (it.pins.isEmpty()) SkinCard(modifier) {
-                Text("На панелі задач ПК немає закріплених програм", color = LocalSkin.current.dim, fontSize = 12.sp,
+                Text(S.noPins, color = LocalSkin.current.dim, fontSize = 12.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
             } else PinsCard(it.pins, env.loadImage, env.send, modifier)
         }
@@ -218,11 +218,11 @@ private fun CalendarWidget(modifier: Modifier) {
             val weeks = (lead + today.lengthOfMonth() + 6) / 7
             val fs = ((maxHeight.value - 28) / (weeks + 1) * 0.5f).coerceIn(9f, 18f).sp
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                Text(today.month.getDisplayName(TextStyle.FULL_STANDALONE, uk).replaceFirstChar { it.uppercase() } + " " + today.year,
+                Text(today.month.getDisplayName(TextStyle.FULL_STANDALONE, com.monitool.app.i18n.I18n.locale).replaceFirstChar { it.uppercase() } + " " + today.year,
                     style = sk.numStyle(15.sp).copy(shadow = null), maxLines = 1)
                 Row(Modifier.fillMaxWidth()) {
                     DayOfWeek.entries.forEach {
-                        Text(it.getDisplayName(TextStyle.SHORT_STANDALONE, uk).take(2), color = if (it.value >= 6) sk.warn else sk.dim,
+                        Text(it.getDisplayName(TextStyle.SHORT_STANDALONE, com.monitool.app.i18n.I18n.locale).take(2), color = if (it.value >= 6) sk.warn else sk.dim,
                             fontSize = fs * 0.85f, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                     }
                 }
@@ -283,9 +283,9 @@ private fun StopwatchWidget(id: String, modifier: Modifier) {
                 }
             }
             if (big || maxWidth < 200.dp) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                Label("Секундомір"); content(); buttons(Modifier.fillMaxWidth())
+                Label(S.stopwatch); content(); buttons(Modifier.fillMaxWidth())
             } else Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Label("Секундомір"); content() }
+                Column(Modifier.weight(1f)) { Label(S.stopwatch); content() }
                 buttons(Modifier.width(120.dp))
             }
         }
@@ -302,10 +302,10 @@ private fun CoresWidget(s: Snapshot?, st: Settings, modifier: Modifier) {
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row {
-                Label("Ядра CPU · ${cores.size}", Modifier.weight(1f), color = sk.cpu)
-                temps.maxOrNull()?.let { Text("макс. " + temp(it, st.fahrenheit), color = sk.dim, fontSize = 11.sp) }
+                Label(S.cpuCores(cores.size), Modifier.weight(1f), color = sk.cpu)
+                temps.maxOrNull()?.let { Text(S.max + temp(it, st.fahrenheit), color = sk.dim, fontSize = 11.sp) }
             }
-            if (cores.isEmpty()) Text("немає даних", color = sk.dim, fontSize = 12.sp)
+            if (cores.isEmpty()) Text(S.noData, color = sk.dim, fontSize = 12.sp)
             else Canvas(Modifier.fillMaxWidth().weight(1f)) {
                 val n = cores.size
                 val gap = (if (n > 16) 2 else 4).dp.toPx()
@@ -330,10 +330,10 @@ private fun DisksWidget(s: Snapshot?, st: Settings, modifier: Modifier) {
     val sk = LocalSkin.current
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("Диски", color = sk.disk)
+            Label(S.disks, color = sk.disk)
             s?.volumes.orEmpty().forEach { v ->
                 Column {
-                    Row2(v.name, "${gbStr(v.total - v.used)} вільно")
+                    Row2(v.name, "${gbStr(v.total - v.used)} ${S.free}")
                     SkinBar((v.used / v.total).toFloat(), if (v.used / v.total > 0.9) sk.warn else sk.disk)
                 }
             }
@@ -341,7 +341,7 @@ private fun DisksWidget(s: Snapshot?, st: Settings, modifier: Modifier) {
                 Row2(d.name.take(28), listOfNotNull(d.temp?.let { temp(it, st.fahrenheit) }, "↓" + speedStr(d.read), "↑" + speedStr(d.write)).joinToString("  "),
                     tempColor(d.temp, sk.text))
             }
-            if (s?.volumes.isNullOrEmpty()) Text("немає даних", color = sk.dim, fontSize = 12.sp)
+            if (s?.volumes.isNullOrEmpty()) Text(S.noData, color = sk.dim, fontSize = 12.sp)
         }
     }
 }
@@ -351,7 +351,7 @@ private fun TopWidget(s: Snapshot?, modifier: Modifier) {
     val sk = LocalSkin.current
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row { Label("Процеси", Modifier.weight(1f)); s?.sys?.let { Text("${it.procs} усього", color = sk.dim, fontSize = 11.sp) } }
+            Row { Label(S.processes, Modifier.weight(1f)); s?.sys?.let { Text("${it.procs} ${S.total}", color = sk.dim, fontSize = 11.sp) } }
             val max = (s?.top?.maxOfOrNull { it.cpu } ?: 1.0).coerceAtLeast(1.0)
             s?.top.orEmpty().forEach { p ->
                 Column {
@@ -359,7 +359,7 @@ private fun TopWidget(s: Snapshot?, modifier: Modifier) {
                     SkinBar((p.cpu / max).toFloat(), sk.cpu)
                 }
             }
-            if (s?.top.isNullOrEmpty()) Text("немає даних", color = sk.dim, fontSize = 12.sp)
+            if (s?.top.isNullOrEmpty()) Text(S.noData, color = sk.dim, fontSize = 12.sp)
         }
     }
 }
@@ -370,11 +370,11 @@ private fun FansWidget(s: Snapshot?, modifier: Modifier) {
     val fans = s?.fans.orEmpty()
     SkinCard(modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Label("Вентилятори")
+            Label(S.fans)
             val g = s?.gpus?.firstOrNull()
             if (fans.isEmpty() && g?.fan == null) Text(
-                if (s?.sys?.admin == false) "Потрібні права адміністратора: на ПК у треї MoniTool → «Перезапустити від адміністратора»"
-                else "Цей ПК не повідомляє оберти вентиляторів",
+                if (s?.sys?.admin == false) S.fansNeedAdmin
+                else S.noFans,
                 color = sk.dim, fontSize = 12.sp,
             )
             // desktop fans top out around 2–3k RPM, laptop blowers around 5–6k
@@ -394,9 +394,9 @@ private fun PingWidget(s: Snapshot?, h: History, rtt: Double?, modifier: Modifie
     SkinCard(modifier) {
         Sparkline(h["ping"], sk.net, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f), max = null)
         Column(Modifier.fillMaxSize()) {
-            Row { Label("Пінг ${n?.target ?: ""}", Modifier.weight(1f), color = sk.net); rtt?.let { Text("до ПК %.0f мс".format(it), color = sk.dim, fontSize = 11.sp) } }
-            Text(n?.ping?.let { "%.0f мс".format(it) } ?: "—", style = sk.numStyle(30.sp), maxLines = 1)
-            Text(listOfNotNull(n?.jitter?.let { "джитер ±%.0f".format(it) }, n?.loss?.let { "втрати %.0f%%".format(it) }).joinToString(" · "),
+            Row { Label(S.ping(n?.target ?: ""), Modifier.weight(1f), color = sk.net); rtt?.let { Text(S.toPc(it), color = sk.dim, fontSize = 11.sp) } }
+            Text(n?.ping?.let { S.msValue(it) } ?: "—", style = sk.numStyle(30.sp), maxLines = 1)
+            Text(listOfNotNull(n?.jitter?.let { S.jitter(it) }, n?.loss?.let { S.loss(it) }).joinToString(" · "),
                 color = if ((n?.loss ?: 0.0) > 0) sk.warn else sk.dim, fontSize = 11.sp, maxLines = 1)
         }
     }
@@ -411,9 +411,9 @@ private fun SystemWidget(state: ConnState, s: Snapshot?, modifier: Modifier) {
             Text(sys?.host ?: (state as? ConnState.Connected)?.pc?.name ?: "—", style = sk.numStyle(18.sp).copy(shadow = null), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sys?.os ?: "", color = sk.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             sys?.let {
-                Row2("Аптайм", uptime(it.uptime))
-                Row2("Процеси · потоки", "${it.procs} · ${it.threads}")
-                if (!it.admin) Text("агент без прав адміністратора", color = sk.warn, fontSize = 10.sp)
+                Row2(S.uptimeLabel, uptime(it.uptime))
+                Row2(S.procsThreads, "${it.procs} · ${it.threads}")
+                if (!it.admin) Text(S.agentNoAdmin, color = sk.warn, fontSize = 10.sp)
             }
         }
     }
@@ -423,7 +423,7 @@ private fun SystemWidget(state: ConnState, s: Snapshot?, modifier: Modifier) {
 private fun PcBatteryWidget(s: Snapshot?, modifier: Modifier) {
     val b = s?.battery
     val sk = LocalSkin.current
-    MiniTile(if (b?.plugged == true) "ПК ⚡" else "ПК", b?.let { "%.0f%%".format(it.percent) } ?: "—",
+    MiniTile(if (b?.plugged == true) "${S.pc} ⚡" else S.pc, b?.let { "%.0f%%".format(it.percent) } ?: "—",
         if ((b?.percent ?: 100.0) < 20) sk.warn else sk.ok, (b?.percent ?: 0.0) / 100, modifier)
 }
 
@@ -441,8 +441,8 @@ private fun AppWidget(s: Snapshot?, loadImage: suspend (String) -> Bitmap?, modi
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
-                Label(when { fg == null -> "На ПК"; fg.isGame -> "Гра"; fg.full -> "На весь екран"; else -> "Відкрито" })
-                Text(fg?.name ?: "Робочий стіл", style = sk.numStyle(17.sp).copy(shadow = null), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Label(when { fg == null -> S.onPc; fg.isGame -> S.game; fg.full -> S.fullScreen; else -> S.open })
+                Text(fg?.name ?: S.desktop, style = sk.numStyle(17.sp).copy(shadow = null), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -469,6 +469,6 @@ private fun PhoneBatteryWidget(modifier: Modifier) {
         onDispose { runCatching { ctx.unregisterReceiver(r) } }
     }
     val (pct, plugged, t) = info ?: Triple(0, false, 0f)
-    MiniTile((if (plugged) "Тел ⚡ " else "Тел ") + if (t > 0) "%.0f°".format(t) else "", info?.let { "$pct%" },
+    MiniTile((if (plugged) "${S.phoneShort} ⚡ " else "${S.phoneShort} ") + if (t > 0) "%.0f°".format(t) else "", info?.let { "$pct%" },
         if (pct < 20) sk.warn else sk.ok, pct / 100.0, modifier)
 }

@@ -12,7 +12,7 @@ val keystoreProps = Properties().apply {
 }
 
 // One place for the version: versionCode is derived (1.2.3 -> 10203), so every release only bumps this.
-val appVersion = "1.1.7"
+val appVersion = "1.1.8"
 
 android {
     namespace = "com.monitool.app"
