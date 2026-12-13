@@ -1,0 +1,55 @@
+# Builds the macOS agent on a GitHub Mac.
+# - every push that touches mac/: the zip goes to the "mac-dev" pre-release (a fixed link for testing)
+# - a published release (tools/release.ps1): the zip is attached to it, next to the .exe and the .apk
+name: Mac agent
+
+on:
+  push:
+    paths: ['mac/**', '.github/workflows/mac-agent.yml', 'agent/MoniTool.Agent.csproj']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          set -o pipefail
+          ./mac/build.sh 2>&1 | tee build.log
+
+      - name: Compiler errors as one annotation
+        if: failure()
+        run: |
+          msg=$(grep -E 'error:' build.log | sed -E 's#^.*/mac/##' | awk '!seen[$0]++' | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=build failed::${msg:-$(tail -30 build.log | awk '{printf "%s%%0A", $0}')}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoniToolAgent-mac
+          path: mac/dist/MoniToolAgent-mac.zip
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" mac/dist/MoniToolAgent-mac.zip --clobber
+
+      - name: Update the mac-dev pre-release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Test build of the macOS agent from ${GITHUB_SHA::7} (${GITHUB_REF_NAME}). Not a release."
+          if gh release view mac-dev > /dev/null 2>&1; then
+            gh release edit mac-dev --prerelease --notes "$notes"
+          else
+            gh release create mac-dev --prerelease --title "Mac agent (test build)" --notes "$notes" --target "$GITHUB_SHA"
+          fi
+          gh release upload mac-dev mac/dist/MoniToolAgent-mac.zip --clobber

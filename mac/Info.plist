@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.monitool.agent</string>
+    <key>CFBundleName</key><string>MoniTool</string>
+    <key>CFBundleDisplayName</key><string>MoniTool</string>
+    <key>CFBundleExecutable</key><string>MoniToolAgent</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+    <key>CFBundleVersion</key><string>__VERSION__</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSUIElement</key><true/>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>MoniTool answers the phone app on your Wi-Fi and sends it this Mac's readings.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>MoniTool asks Music and Spotify what is playing, and System Events to restart or shut down when you tap it on the phone.</string>
+</dict>
+</plist>
