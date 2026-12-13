@@ -5,6 +5,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <dlfcn.h>
+#include <stdio.h>
 #include <mach/mach_time.h>
 #include <string.h>
 
@@ -188,7 +189,8 @@ int mt_power(mt_power_t *out) {
     if (!delta) return -1;
     if (dt <= 0.05) { CFRelease(delta); return -1; }
 
-    double cpu_j = 0, gpu_j = 0, ane_j = 0, dram_j = 0;
+    double cpu_j = 0, cluster_j = 0, gpu_j = 0, ane_j = 0, dram_j = 0;
+    static int logged;
     int got_cpu = 0, got_gpu = 0, got_ane = 0, got_dram = 0;
     double e_sum = 0, e_w = 0, p_sum = 0, p_w = 0, all_sum = 0;
     int all_n = 0;
@@ -204,8 +206,11 @@ int mt_power(mt_power_t *out) {
         if (strcmp(group, "Energy Model") == 0) {
             cfs(R.unit(ch), unit, sizeof(unit));
             double j = to_joules(R.int_value(ch, 0), unit);
+            if (!logged) fprintf(stderr, "ioreport: energy channel '%s' unit '%s' value %lld\n", name, unit, (long long)R.int_value(ch, 0));
             if (j < 0) continue;
             if (has_suffix(name, "CPU Energy")) { cpu_j += j; got_cpu = 1; }
+            // some chips leave "CPU Energy" at 0 and count per cluster (EACC_CPU, PACC0_CPU…)
+            else if (strstr(name, "CPU")) { cluster_j += j; got_cpu = 1; }
             else if (strcmp(name, "GPU Energy") == 0 || strcmp(name, "GPU") == 0) { gpu_j += j; got_gpu = 1; }
             else if (has_prefix(name, "ANE")) { ane_j += j; got_ane = 1; }
             else if (has_prefix(name, "DRAM")) { dram_j += j; got_dram = 1; }
@@ -222,8 +227,9 @@ int mt_power(mt_power_t *out) {
         }
     }
     CFRelease(delta);
+    logged = 1;
 
-    if (got_cpu) out->cpu_w = cpu_j / dt;
+    if (got_cpu) out->cpu_w = (cpu_j > 0 ? cpu_j : cluster_j) / dt;
     if (got_gpu) out->gpu_w = gpu_j / dt;
     if (got_ane) out->ane_w = ane_j / dt;
     if (got_dram) out->dram_w = dram_j / dt;

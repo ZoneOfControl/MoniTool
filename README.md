@@ -33,6 +33,21 @@
 ### Видалення
 На ПК: значок MoniTool → зніміть «Запускати разом з Windows», потім «Вийти»; видаліть папки `%LOCALAPPDATA%\Programs\MoniTool` і `%APPDATA%\MoniTool`. На телефоні: видаліть додаток як звичайно.
 
+## Мак (macOS 13+)
+
+Агент для macOS — застосунок у рядку меню, сумісний з тим самим телефонним застосунком і протоколом.
+
+1. Завантажте й розпакуйте `MoniToolAgent-mac.zip`, перенесіть **MoniTool Agent** у «Програми».
+2. Перший запуск: клацніть застосунок правою кнопкою → «Відкрити» (він не підписаний сертифікатом Apple). Якщо macOS не дає відкрити: «Системні параметри» → «Приватність і безпека» → «Усе одно відкрити».
+3. Зʼявиться вікно з 6-значним кодом. На телефоні Мак зʼявиться у списку, як ПК. Якщо macOS спитає про доступ до локальної мережі, дозвольте.
+4. Тачпад, клавіатура й медіакнопки з телефона потребують дозволу «Універсальний доступ»: macOS попросить його при першій команді (або меню агента → «Дозволити тачпад і клавіатуру…»). Після оновлення агента дозвіл, можливо, доведеться дати знову.
+
+Що показує Мак: навантаження CPU загальне й по ядрах, частоти E- і P-ядер, температура CPU і GPU (датчики SMC, на Apple Silicon без прав адміністратора), споживання CPU/GPU, навантаження й памʼять GPU, памʼять, SSD (швидкість, температура, заповненість), мережа й пінг, аптайм, топ процесів, батарея (заряд, потужність, здоровʼя), вентилятори (на MacBook Air їх немає), усі датчики температури. Фон «Як на ПК» бере шпалери Мака, а «Що відкрито» — програму на передньому плані.
+
+Пульт на Маку: гучність, медіакнопки, тачпад, клавіатура, програми з Dock, живлення (блокування, вимкнення екрана, сон, перезапуск, вимкнення). Гарячі клавіші Windows перекладаються на macOS: Ctrl → ⌘, Alt+Tab → ⌘Tab, «Робочий стіл» → F11, «Скріншот» → ⌘⇧5, «Диспетчер» → «Моніторинг системи». Блок «Зараз грає» на Маку поки порожній: macOS не дає стороннім програмам читати, що грає.
+
+Налаштування й токени телефонів: `~/Library/Application Support/MoniTool/config.json`, журнал: `~/Library/Logs/MoniTool/agent.log`. Видалення: меню агента → «Вийти», видаліть застосунок і ці дві папки.
+
 ## Що показує
 
 - **CPU:** навантаження загальне й по ядрах, температура (пакет і кожне ядро), частота, потужність, напруга.
@@ -83,6 +98,7 @@
 | Папка | Що там |
 |---|---|
 | `agent/` | Windows-агент: C# .NET 8, WinForms tray, Kestrel WebSocket, LibreHardwareMonitor |
+| `mac/` | macOS-агент: Swift + C, рядок меню, Network.framework, SMC / IOReport / IOKit |
 | `android/` | Android-додаток: Kotlin, Jetpack Compose, OkHttp |
 | `docs/PROTOCOL.md` | Протокол обміну агент ⇄ телефон |
 | `docs/PRIVACY.md` | Політика конфіденційності (потрібна для Google Play) |
@@ -97,6 +113,15 @@ dotnet run -c Release
 # окремий .exe без потреби ставити .NET:
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ../dist/agent
 ```
+
+### Агент (macOS)
+Потрібні Command Line Tools (`xcode-select --install`), Xcode не обовʼязковий.
+```sh
+cd mac
+swift build -c release   # перевірка збірки
+./build.sh               # dist/mac/MoniTool Agent.app і dist/MoniToolAgent-mac.zip
+```
+Версія — у `mac/VERSION`. `UNIVERSAL=1 ./build.sh` збирає для Apple Silicon і Intel (потрібен Xcode), `SIGN_ID="Developer ID Application: …"` підписує для розповсюдження.
 
 ### Android
 Потрібен Android Studio (або JDK 17+ і Android SDK).
@@ -119,6 +144,7 @@ powershell -File tools/release.ps1 -Notes "Що нового"
 ### Тест протоколу без телефона
 ```powershell
 node tools/test_agent.mjs <код з вікна агента>
+python3 tools/test_agent.py <код з вікна агента>   # без залежностей, зручно на Маку
 ```
 
 ## Публікація в Google Play — чекліст

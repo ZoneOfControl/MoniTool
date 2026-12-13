@@ -98,7 +98,7 @@ final class Sampler {
             var mm = minMax[key] ?? (v, v)
             mm = (min(mm.min, v), max(mm.max, v))
             minMax[key] = mm
-            sensors.append(["hw": hw, "type": type, "name": name, "value": r2(v), "min": r2(mm.min), "max": r2(mm.max)])
+            sensors.append(["hw": hw, "type": type, "name": name, "value": r2(v) ?? 0, "min": r2(mm.min) ?? 0, "max": r2(mm.max) ?? 0])
         }
 
         // ---- temperatures (SMC keys + HID sensors) ----
