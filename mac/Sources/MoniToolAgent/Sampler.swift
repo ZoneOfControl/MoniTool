@@ -266,6 +266,10 @@ final class Sampler {
         sensor("Network", "Throughput", "Download Speed", down)
         sensor("Network", "Throughput", "Upload Speed", up)
 
+        // whole-Mac power draw as the SMC measures it
+        var pstr = 0.0
+        if mt_smc_read("PSTR", &pstr) == 0, pstr > 0, pstr < 1000 { sensor("SMC", "Power", "System Total", pstr) }
+
         // ---- fans ----
         var fans: [[String: Any]] = []
         for i in 0..<fanCount {

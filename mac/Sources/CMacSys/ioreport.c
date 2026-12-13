@@ -5,7 +5,6 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <dlfcn.h>
-#include <stdio.h>
 #include <mach/mach_time.h>
 #include <string.h>
 
@@ -190,7 +189,7 @@ int mt_power(mt_power_t *out) {
     if (dt <= 0.05) { CFRelease(delta); return -1; }
 
     double cpu_j = 0, cluster_j = 0, gpu_j = 0, ane_j = 0, dram_j = 0;
-    static int logged;
+    int any_mj = 0; /* macOS 27 on M3 leaves every mJ channel at 0: then CPU, ANE and DRAM are unknown, not 0 W */
     int got_cpu = 0, got_gpu = 0, got_ane = 0, got_dram = 0;
     double e_sum = 0, e_w = 0, p_sum = 0, p_w = 0, all_sum = 0;
     int all_n = 0;
@@ -206,8 +205,8 @@ int mt_power(mt_power_t *out) {
         if (strcmp(group, "Energy Model") == 0) {
             cfs(R.unit(ch), unit, sizeof(unit));
             double j = to_joules(R.int_value(ch, 0), unit);
-            if (!logged) fprintf(stderr, "ioreport: energy channel '%s' unit '%s' value %lld\n", name, unit, (long long)R.int_value(ch, 0));
             if (j < 0) continue;
+            if (j > 0 && strcmp(unit, "mJ") == 0) any_mj = 1;
             if (has_suffix(name, "CPU Energy")) { cpu_j += j; got_cpu = 1; }
             // some chips leave "CPU Energy" at 0 and count per cluster (EACC_CPU, PACC0_CPU…)
             else if (strstr(name, "CPU")) { cluster_j += j; got_cpu = 1; }
@@ -227,12 +226,11 @@ int mt_power(mt_power_t *out) {
         }
     }
     CFRelease(delta);
-    logged = 1;
-
-    if (got_cpu) out->cpu_w = (cpu_j > 0 ? cpu_j : cluster_j) / dt;
-    if (got_gpu) out->gpu_w = gpu_j / dt;
-    if (got_ane) out->ane_w = ane_j / dt;
-    if (got_dram) out->dram_w = dram_j / dt;
+    double cpu = cpu_j > 0 ? cpu_j : cluster_j;
+    if (got_cpu && (cpu > 0 || any_mj)) out->cpu_w = cpu / dt;
+    if (got_gpu && (gpu_j > 0 || any_mj)) out->gpu_w = gpu_j / dt;
+    if (got_ane && any_mj) out->ane_w = ane_j / dt;
+    if (got_dram && any_mj) out->dram_w = dram_j / dt;
     out->ecpu_mhz = e_w > 0 ? e_sum / e_w : 0;
     out->pcpu_mhz = p_w > 0 ? p_sum / p_w : 0;
     out->cpu_mhz = all_n > 0 ? all_sum / all_n : (out->pcpu_mhz > 0 ? out->pcpu_mhz : out->ecpu_mhz);
