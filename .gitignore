@@ -21,3 +21,7 @@ keystore.properties
 Thumbs.db
 dist/
 __pycache__/
+
+# Swift (mac agent)
+mac/.build/
+mac/.swiftpm/
