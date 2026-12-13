@@ -32,6 +32,10 @@ data class Settings(
     val customBgVersion: Int = 0,
     /** language code (see Lang); "" = the phone's language */
     val lang: String = "",
+    /** burn-in: nudge the whole dashboard a few pixels every minute */
+    val burnShift: Boolean = true,
+    /** burn-in: dim the dashboard after this many minutes without a touch; 0 = never */
+    val dimAfterMin: Int = 15,
 )
 
 /** Small persistent store: paired PCs and user settings. */
@@ -79,6 +83,8 @@ class Prefs(context: Context) {
             .putFloat("bgDim", s.bgDim)
             .putInt("customBgVersion", s.customBgVersion)
             .putString("lang", s.lang)
+            .putBoolean("burnShift", s.burnShift)
+            .putInt("dimAfterMin", s.dimAfterMin)
             .apply()
         _settings.value = s
     }
@@ -112,5 +118,7 @@ class Prefs(context: Context) {
         bgDim = sp.getFloat("bgDim", 0.35f),
         customBgVersion = sp.getInt("customBgVersion", 0),
         lang = sp.getString("lang", "") ?: "",
+        burnShift = sp.getBoolean("burnShift", true),
+        dimAfterMin = sp.getInt("dimAfterMin", 15),
     )
 }

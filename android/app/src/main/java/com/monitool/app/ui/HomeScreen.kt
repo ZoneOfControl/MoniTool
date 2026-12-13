@@ -49,6 +49,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -119,11 +122,43 @@ fun HomeScreen(
     }
     val currentPage = layout.pages.getOrNull(pager.currentPage.coerceAtMost(layout.pages.lastIndex))
 
+    // ---- burn-in protection ----
+    // 1. every minute the whole dashboard moves to the next point of a small loop (±3 dp), so no edge or digit
+    //    sits on the same pixels for hours; too slow and too small to notice.
+    var shiftStep by remember { mutableIntStateOf(0) }
+    LaunchedEffect(env.settings.burnShift) { while (env.settings.burnShift) { delay(60_000); shiftStep++ } }
+    val shift = if (env.settings.burnShift && !editing) BURN_SHIFT[shiftStep % BURN_SHIFT.size] else 0 to 0
+    // 2. no touch for a while → dark overlay and the lowest backlight; the next touch only wakes it up.
+    var lastTouch by remember { mutableLongStateOf(0L) }
+    var dimmed by remember { mutableStateOf(false) }
+    LaunchedEffect(lastTouch, env.settings.dimAfterMin, editing, catalog) {
+        dimmed = false
+        if (env.settings.dimAfterMin > 0 && !editing && !catalog) { delay(env.settings.dimAfterMin * 60_000L); dimmed = true }
+    }
+    val activity = androidx.compose.ui.platform.LocalContext.current as? com.monitool.app.MainActivity
+    DisposableEffect(dimmed) {
+        activity?.dimScreen(dimmed)
+        onDispose { activity?.dimScreen(false) }
+    }
+
     fun updatePage(id: String, f: (List<Widget>) -> List<Widget>) =
         update { l -> l.copy(pages = l.pages.map { if (it.id == id) it.copy(widgets = f(it.widgets)) else it }) }
 
     CompositionLocalProvider(LocalSkin provides sk, LocalTextStyle provides TextStyle(fontFamily = sk.font, color = sk.text)) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(
+            Modifier.fillMaxSize()
+                // sees every touch before the widgets do, without taking it from them
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) lastTouch = e.changes.first().uptimeMillis
+                        }
+                    }
+                }
+                .safeDrawingPadding()
+                .offset(shift.first.dp, shift.second.dp),
+        ) {
             BoxWithConstraints(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = if (editing) 56.dp else 10.dp, bottom = 22.dp)) {
                 val landscape = maxWidth > maxHeight
                 val cols = if (landscape) 8 else 4
@@ -204,6 +239,12 @@ fun HomeScreen(
                 }
             }
         }
+
+        // dimmed: one tap anywhere wakes the dashboard and goes no further
+        if (dimmed) Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume(); lastTouch = android.os.SystemClock.uptimeMillis() } },
+        )
 
         if (catalog) Catalog(onDismiss = { catalog = false }) { t ->
             catalog = false
@@ -532,3 +573,6 @@ private fun SizePreview(span: com.monitool.app.data.Span, color: Color) {
         }
     }
 }
+
+/** The burn-in loop, in dp: a slow walk around a 6 × 6 dp square, back to the start every 12 minutes. */
+private val BURN_SHIFT = listOf(0 to 0, 2 to 1, 3 to 3, 1 to 3, -1 to 2, -3 to 3, -3 to 1, -2 to -1, -3 to -3, -1 to -3, 1 to -2, 3 to -1)

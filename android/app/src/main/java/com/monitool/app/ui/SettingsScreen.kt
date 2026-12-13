@@ -150,6 +150,26 @@ fun SettingsScreen(
                 }
             }
             GlassCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(S.screenCare, color = Color.White, fontSize = 16.sp)
+                    Toggle(S.pixelShift, s.burnShift) { v -> onChange { it.copy(burnShift = v) } }
+                    Text(S.dimAfter, color = Color.White, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0, 5, 15, 30).forEach { m ->
+                            val sel = s.dimAfterMin == m
+                            Text(
+                                if (m == 0) S.never else S.minutes(m),
+                                color = if (sel) Color.Black else Color.White,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) C.cpu else Color(0x22FFFFFF))
+                                    .clickable { onChange { it.copy(dimAfterMin = m) } }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                    Text(S.dimHint, color = C.dim, fontSize = 12.sp)
+                }
+            }
+            GlassCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("MoniTool ${BuildConfig.VERSION_NAME}" + if (isPro) " · Pro" else "", color = Color.White, modifier = Modifier.weight(1f))

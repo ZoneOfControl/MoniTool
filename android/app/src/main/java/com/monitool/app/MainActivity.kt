@@ -97,6 +97,13 @@ class MainActivity : ComponentActivity() {
         if (wifiLock.isHeld) wifiLock.release()
     }
 
+    /** Burn-in protection: the dashboard asks for the lowest backlight while nobody touches it. */
+    fun dimScreen(on: Boolean) {
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (on) 0.02f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+
     /** Full screen + keep-awake only while the dashboard is visible. */
     fun dashboardMode(on: Boolean, keepOn: Boolean) {
         onDashboard = on

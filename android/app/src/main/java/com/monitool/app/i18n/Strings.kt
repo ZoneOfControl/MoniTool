@@ -351,6 +351,29 @@ object S {
         else -> type
     }
 
+    /* ------------------------------------------------------------------ burn-in */
+    val screenCare get() = tr("Screen burn-in protection", "Захист екрана від вигоряння", "Защита экрана от выгорания",
+        "Einbrennschutz für den Bildschirm", "Protección contra quemado de pantalla", "Protezione dello schermo dal burn-in",
+        "Proteção contra burn-in da tela")
+    val pixelShift get() = tr("Shift the picture a little every minute", "Зсувати зображення щохвилини на кілька пікселів",
+        "Сдвигать изображение каждую минуту на несколько пикселей", "Bild jede Minute um ein paar Pixel verschieben",
+        "Mover la imagen unos píxeles cada minuto", "Spostare l'immagine di qualche pixel ogni minuto",
+        "Mover a imagem alguns pixels a cada minuto")
+    val dimAfter get() = tr("Dim when not touched for", "Затемнювати, якщо не торкатися", "Затемнять, если не касаться",
+        "Abdunkeln ohne Berührung nach", "Atenuar si no se toca durante", "Oscura se non viene toccato per",
+        "Escurecer se não for tocado por")
+    val never get() = tr("Never", "Ніколи", "Никогда", "Nie", "Nunca", "Mai", "Nunca")
+    fun minutes(n: Int) = "$n " + tr("min", "хв", "мин", "Min.", "min", "min", "min")
+    val dimHint get() = tr(
+        "Matters for OLED screens that show the same picture for hours. A touch wakes the screen and presses nothing.",
+        "Важливо для OLED-екранів, які годинами показують ту саму картинку. Дотик будить екран і нічого не натискає.",
+        "Важно для OLED-экранов, которые часами показывают одну картинку. Касание будит экран и ничего не нажимает.",
+        "Wichtig für OLED-Bildschirme, die stundenlang dasselbe Bild zeigen. Eine Berührung weckt den Bildschirm und löst nichts aus.",
+        "Importante en pantallas OLED que muestran la misma imagen durante horas. Un toque despierta la pantalla y no pulsa nada.",
+        "Importante per gli schermi OLED che mostrano la stessa immagine per ore. Un tocco riattiva lo schermo e non preme nulla.",
+        "Importante para telas OLED que mostram a mesma imagem por horas. Um toque acorda a tela e não aciona nada.",
+    )
+
     /* ------------------------------------------------------------------ settings */
     val language get() = tr("Language", "Мова", "Язык", "Sprache", "Idioma", "Lingua", "Idioma")
     val systemLanguage get() = tr("As on the phone", "Як у телефоні", "Как в телефоне", "Wie am Telefon", "Como en el teléfono", "Come sul telefono", "Como no telefone")
