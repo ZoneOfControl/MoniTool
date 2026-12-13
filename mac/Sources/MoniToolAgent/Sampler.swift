@@ -1,62 +1,46 @@
-import CMacSys
 import Foundation
+import Darwin
+import IOKit
+import IOKit.ps
+import CMacSys
 
-/// Reads every sensor the Mac exposes without root (SMC, HID, IOReport, IOKit, libproc) once per interval
-/// and keeps the latest snapshot serialized, with and without the full sensor list. Format: docs/PROTOCOL.md.
+/// Reads the Mac's counters and sensors once per interval and keeps the latest snapshot serialized
+/// (with and without the full sensor list) for the WebSocket clients.
 final class Sampler {
     private let cfg: Config
     private let ping: PingMonitor
     private let procs = ProcessMonitor()
-    let visuals = VisualsWatcher()
-
+    private let temps = TempSensors()
+    private let smc = SMC()
+    let visuals: Visuals
     private let lock = NSLock()
-    private var _latest = Data("{}".utf8)
-    private var _latestSensors = Data("{}".utf8)
-    private var _version: Int64 = 0
-    private var _interval = 1000
+    private var version = 0
+    private var plain = Data("{}".utf8)
+    private var full = Data("{}".utf8)
+    var intervalMs = 1000
 
-    var intervalMs: Int {
-        get { lock.lock(); defer { lock.unlock() }; return _interval }
-        set { lock.lock(); _interval = newValue; lock.unlock() }
-    }
-
-    func latest(sensors: Bool) -> (Int64, Data) {
-        lock.lock(); defer { lock.unlock() }
-        return (_version, sensors ? _latestSensors : _latest)
-    }
-
-    // previous counters for rates
-    private var cpuPrev: (busy: [UInt64], total: [UInt64])?
-    private var netPrev: (rx: UInt64, tx: UInt64, t: TimeInterval)?
-    private var diskPrev: [String: (r: UInt64, w: UInt64)] = [:]
-    private var diskPrevT: TimeInterval = 0
+    private var prevTicks: [[UInt32]] = []
+    private var prevNet: (rx: UInt64, tx: UInt64, at: TimeInterval)?
+    private var netRaw: [String: (UInt32, UInt32)] = [:]
+    private var netTotal: (UInt64, UInt64) = (0, 0)
+    private var prevDisk: (r: UInt64, w: UInt64, at: TimeInterval)?
+    /// SMC temperature keys of this model, listed once (which exist differs between every Mac).
+    private var smcTemps: [String] = []
     private var minMax: [String: (min: Double, max: Double)] = [:]
 
-    private let cpuName: String
-    private let osName: String
-    private let isAppleSilicon: Bool
-    private var smcTemps: [String] = []
-    private var fanCount = 0
-    private var host = AgentInfo.computerName
-    private var hostCheckedAt: TimeInterval = 0
-
-    init(cfg: Config) {
+    init(cfg: Config, visuals: Visuals) {
         self.cfg = cfg
+        self.visuals = visuals
         ping = PingMonitor(host: cfg.pingTarget)
-        var buf = [CChar](repeating: 0, count: 128)
-        mt_cpu_name(&buf, 128)
-        cpuName = String(cString: buf).trimmingCharacters(in: .whitespaces).isEmpty ? "Mac CPU" : String(cString: buf)
-        mt_os_version(&buf, 128)
-        osName = "macOS " + String(cString: buf)
-        #if arch(arm64)
-        isAppleSilicon = true
-        #else
-        isAppleSilicon = false
-        #endif
         let t = Thread { [weak self] in self?.loop() }
         t.name = "sampler"
-        t.qualityOfService = .utility
         t.start()
+    }
+
+    /// (version, snapshot, snapshot with every sensor)
+    func latest() -> (Int, Data, Data) {
+        lock.lock(); defer { lock.unlock() }
+        return (version, plain, full)
     }
 
     private func loop() {
@@ -69,289 +53,484 @@ final class Sampler {
         }
     }
 
-    /// Lists the SMC temperature keys once: which exist differs between every Mac model.
     private func discoverSmc() {
-        guard mt_smc_open() == 0 else { Log.write("smc: not available"); return }
-        let n = Int(mt_smc_key_count())
+        guard mt_smc_open() == 0 else { return }
         var key = [CChar](repeating: 0, count: 5), type = [CChar](repeating: 0, count: 5)
-        var temps: [String] = []
-        for i in 0..<n {
+        for i in 0..<Int(mt_smc_key_count()) {
             guard mt_smc_key_at(Int32(i), &key, &type) == 0 else { continue }
             let k = String(cString: key)
-            guard k.hasPrefix("T") else { continue }
             var v = 0.0
-            if mt_smc_read(k, &v) == 0, v > 5, v < 130 { temps.append(k) }
+            if k.hasPrefix("T"), mt_smc_read(k, &v) == 0, v > 5, v < 130 { smcTemps.append(k) }
         }
-        smcTemps = temps
-        var f = 0.0
-        fanCount = mt_smc_read("FNum", &f) == 0 ? Int(f) : 0
-        Log.write("smc: \(n) keys, \(temps.count) temperatures, \(fanCount) fans")
+        Log.write("smc: \(smcTemps.count) temperature keys")
     }
 
-    /* ================================================================ snapshot */
-
     private func sample() {
-        var sensors: [[String: Any]] = []
-        func sensor(_ hw: String, _ type: String, _ name: String, _ value: Double?) {
-            guard let v = value, v.isFinite else { return }
-            let key = "\(hw)|\(type)|\(name)"
-            var mm = minMax[key] ?? (v, v)
-            mm = (min(mm.min, v), max(mm.max, v))
-            minMax[key] = mm
-            sensors.append(["hw": hw, "type": type, "name": name, "value": r2(v) ?? 0, "min": r2(mm.min) ?? 0, "max": r2(mm.max) ?? 0])
-        }
-
-        // ---- temperatures (SMC keys + HID sensors) ----
-        var smc: [String: Double] = [:]
-        for k in smcTemps {
-            var v = 0.0
-            if mt_smc_read(k, &v) == 0, v > 5, v < 130 { smc[k] = v }
-        }
-        var hidBuf = [mt_temp_t](repeating: mt_temp_t(), count: 96)
-        let hidN = Int(mt_hid_temps(&hidBuf, 96))
-        var hid: [(String, Double)] = []
-        for i in 0..<hidN {
-            var t = hidBuf[i]
-            let name = withUnsafePointer(to: &t.name) { $0.withMemoryRebound(to: CChar.self, capacity: 64) { String(cString: $0) } }
-            hid.append((name, t.value))
-        }
-        func avg(_ xs: [Double]) -> Double? { xs.isEmpty ? nil : xs.reduce(0, +) / Double(xs.count) }
-        let cpuKeys = smc.filter { isAppleSilicon ? ($0.key.hasPrefix("Tp") || $0.key.hasPrefix("Te")) : $0.key.hasPrefix("TC") }
-        let gpuKeys = smc.filter { isAppleSilicon ? $0.key.hasPrefix("Tg") : $0.key.hasPrefix("TG") }
-        let cpuTemp = avg(Array(cpuKeys.values))
-            ?? avg(hid.filter { $0.0.contains("MTR Temp") && !$0.0.contains("GPU") }.map { $0.1 })
-            ?? avg(hid.filter { $0.0.contains("tdie") }.map { $0.1 })
-        let gpuTemp = avg(Array(gpuKeys.values)) ?? avg(hid.filter { $0.0.contains("GPU MTR") }.map { $0.1 })
-        let nandTemp = hid.filter { $0.0.contains("NAND") }.map { $0.1 }.max()
-
-        // ---- power and clocks (Apple Silicon) ----
+        let hid = temps.read()
+        // Apple Silicon clocks and power (libIOReport); on macOS 27 / M3 only the GPU's energy counts
         var pw = mt_power_t()
         let havePower = mt_power(&pw) == 0
-
-        // ---- CPU ----
-        var busy = [UInt64](repeating: 0, count: 256), total = [UInt64](repeating: 0, count: 256)
-        let nCores = Int(mt_cpu_ticks(&busy, &total, 256))
-        busy = Array(busy.prefix(nCores)); total = Array(total.prefix(nCores))
-        var cores: [Double] = []
-        var cpuLoad: Double?
-        if let p = cpuPrev, p.busy.count == nCores {
-            var sb: UInt64 = 0, st: UInt64 = 0
-            for i in 0..<nCores {
-                let b = busy[i] &- p.busy[i], t = total[i] &- p.total[i]
-                cores.append(t > 0 ? r1(100 * Double(b) / Double(t)) : 0)
-                sb &+= b; st &+= t
-            }
-            cpuLoad = st > 0 ? r1(100 * Double(sb) / Double(st)) : nil
+        var smcT: [String: Double] = [:]
+        for k in smcTemps {
+            var v = 0.0
+            if mt_smc_read(k, &v) == 0, v > 5, v < 130 { smcT[k] = v }
         }
-        cpuPrev = (busy, total)
-        let cpuClock = havePower && pw.cpu_mhz > 0 ? pw.cpu_mhz.rounded() : nil
-        let cpuPower = havePower && pw.cpu_w >= 0 ? pw.cpu_w : nil
-        var cpu: [String: Any] = ["name": cpuName, "cores": cores, "coreTemps": [Double]()]
-        cpu["load"] = cpuLoad
-        cpu["temp"] = r2(cpuTemp)
-        cpu["clock"] = cpuClock
-        cpu["power"] = r2(cpuPower)
-        sensor(cpuName, "Load", "CPU Total", cpuLoad)
-        for (i, c) in cores.enumerated() { sensor(cpuName, "Load", "CPU Core #\(i + 1)", c) }
-        sensor(cpuName, "Temperature", "CPU (average)", cpuTemp)
-        sensor(cpuName, "Power", "CPU Package", cpuPower)
-        if havePower {
-            if pw.ecpu_mhz > 0 { sensor(cpuName, "Clock", "E-cores", pw.ecpu_mhz) }
-            if pw.pcpu_mhz > 0 { sensor(cpuName, "Clock", "P-cores", pw.pcpu_mhz) }
-            if pw.ane_w >= 0 { sensor(cpuName, "Power", "Neural Engine", pw.ane_w) }
-            if pw.dram_w >= 0 { sensor(cpuName, "Power", "DRAM", pw.dram_w) }
-        }
-
-        // ---- GPU ----
-        var gpuBuf = [mt_gpu_t](repeating: mt_gpu_t(), count: 4)
-        let nGpu = Int(mt_gpus(&gpuBuf, 4))
-        var gpus: [[String: Any]] = []
-        for i in 0..<nGpu {
-            var g = gpuBuf[i]
-            var name = withUnsafePointer(to: &g.name) { $0.withMemoryRebound(to: CChar.self, capacity: 96) { String(cString: $0) } }
-            if name.isEmpty { name = "GPU" }
-            if isAppleSilicon && !name.localizedCaseInsensitiveContains("GPU") {
-                name += g.cores > 0 ? " GPU (\(g.cores) cores)" : " GPU"
-            }
-            var o: [String: Any] = ["name": name]
-            let load = g.util >= 0 ? g.util : nil
-            let mem = g.mem_used >= 0 ? (g.mem_used / 1_048_576).rounded() : nil
-            o["load"] = r2(load)
-            o["memUsed"] = mem
-            if i == 0 {
-                o["temp"] = r2(gpuTemp)
-                if havePower && pw.gpu_w >= 0 { o["power"] = r2(pw.gpu_w) }
-                sensor(name, "Temperature", "GPU (average)", gpuTemp)
-                sensor(name, "Power", "GPU", havePower && pw.gpu_w >= 0 ? pw.gpu_w : nil)
-            }
-            sensor(name, "Load", "GPU Core", load)
-            sensor(name, "SmallData", "GPU Memory Used", mem)
-            gpus.append(o)
-        }
-
-        // ---- RAM ----
-        var used: UInt64 = 0, memTotal: UInt64 = 0
-        var ram: [String: Any]?
-        if mt_mem(&used, &memTotal) == 0, memTotal > 0 {
-            let load = r1(100 * Double(used) / Double(memTotal))
-            ram = ["used": used, "total": memTotal, "load": load]
-            sensor("Memory", "Load", "Memory", load)
-            sensor("Memory", "Data", "Memory Used", Double(used) / 1_073_741_824)
-            sensor("Memory", "Data", "Memory Available", Double(memTotal - used) / 1_073_741_824)
-        }
-
-        // ---- volumes ----
-        let volumes = readVolumes()
-        let rootUsedPct: Double? = volumes.first.map { v in
-            let u = (v["used"] as? Int64) ?? 0, t = (v["total"] as? Int64) ?? 1
-            return r1(100 * Double(u) / Double(max(t, 1)))
-        }
-
-        // ---- physical disks ----
-        var diskBuf = [mt_disk_t](repeating: mt_disk_t(), count: 16)
-        let nDisk = Int(mt_disks(&diskBuf, 16))
-        let now = ProcessInfo.processInfo.systemUptime
-        let dtDisk = diskPrevT == 0 ? 0 : now - diskPrevT
-        var groups: [(name: String, internal: Bool, r: Double, w: Double)] = []
-        var newPrev: [String: (r: UInt64, w: UInt64)] = [:]
-        for i in 0..<nDisk {
-            var d = diskBuf[i]
-            let name = withUnsafePointer(to: &d.name) { $0.withMemoryRebound(to: CChar.self, capacity: 96) { String(cString: $0) } }
-            let bsd = withUnsafePointer(to: &d.bsd) { $0.withMemoryRebound(to: CChar.self, capacity: 32) { String(cString: $0) } }
-            let key = bsd.isEmpty ? name : bsd
-            var rr = 0.0, ww = 0.0
-            if dtDisk > 0, let p = diskPrev[key], d.read >= p.r, d.write >= p.w {
-                rr = Double(d.read - p.r) / dtDisk
-                ww = Double(d.write - p.w) / dtDisk
-            }
-            newPrev[key] = (d.read, d.write)
-            // Apple Silicon shows one SSD as several NVMe namespaces: one row per drive
-            if let j = groups.firstIndex(where: { $0.name == name }) {
-                groups[j].r += rr; groups[j].w += ww
-            } else {
-                groups.append((name, d.internal != 0, rr, ww))
-            }
-        }
-        diskPrev = newPrev
-        diskPrevT = now
-        groups.sort { $0.internal && !$1.internal }
-        var disks: [[String: Any]] = []
-        for (i, g) in groups.enumerated() {
-            var o: [String: Any] = ["name": g.name, "read": g.r.rounded(), "write": g.w.rounded()]
-            if i == 0 && g.internal {
-                o["temp"] = r2(nandTemp)
-                o["usedPct"] = rootUsedPct
-                sensor(g.name, "Temperature", "Temperature", nandTemp)
-            }
-            sensor(g.name, "Throughput", "Read Rate", g.r)
-            sensor(g.name, "Throughput", "Write Rate", g.w)
-            disks.append(o)
-        }
-
-        // ---- network ----
-        var rx: UInt64 = 0, tx: UInt64 = 0
-        var down = 0.0, up = 0.0
-        if mt_net_bytes(&rx, &tx) == 0 {
-            if let p = netPrev, now > p.t, rx >= p.rx, tx >= p.tx {
-                down = Double(rx - p.rx) / (now - p.t)
-                up = Double(tx - p.tx) / (now - p.t)
-            }
-            netPrev = (rx, tx, now)
-        }
-        let (pingMs, jitter, loss) = ping.stats()
-        var net: [String: Any] = ["down": down.rounded(), "up": up.rounded(), "target": cfg.pingTarget]
-        net["ping"] = pingMs
-        net["jitter"] = jitter
-        net["loss"] = loss
-        sensor("Network", "Throughput", "Download Speed", down)
-        sensor("Network", "Throughput", "Upload Speed", up)
-
-        // whole-Mac power draw as the SMC measures it
-        var pstr = 0.0
-        if mt_smc_read("PSTR", &pstr) == 0, pstr > 0, pstr < 1000 { sensor("SMC", "Power", "System Total", pstr) }
-
-        // ---- fans ----
-        var fans: [[String: Any]] = []
-        for i in 0..<fanCount {
-            var rpm = 0.0
-            guard mt_smc_read("F\(i)Ac", &rpm) == 0, rpm >= 0, rpm < 20000 else { continue }
-            let name = fanCount == 2 ? (i == 0 ? "Left Fan" : "Right Fan") : "Fan \(i + 1)"
-            fans.append(["name": name, "rpm": rpm.rounded()])
-            sensor("SMC", "Fan", name, rpm)
-        }
-
-        // ---- battery ----
-        var bat = mt_battery_t()
-        var battery: [String: Any]?
-        if mt_battery(&bat) == 0 {
-            var b: [String: Any] = ["percent": bat.percent.rounded(), "plugged": bat.plugged != 0]
-            if bat.watts != 0 { b["rate"] = r2(bat.watts) }
-            battery = b
-            sensor("Battery", "Level", "Charge Level", bat.percent)
-            if bat.health > 0 { sensor("Battery", "Level", "Health", bat.health) }
-            if bat.watts != 0 { sensor("Battery", "Power", "Charge/Discharge Rate", bat.watts) }
-            if bat.temp > -100 { sensor("Battery", "Temperature", "Battery", bat.temp) }
-        }
-
-        // ---- all temperature sensors ----
-        for (name, v) in hid.sorted(by: { $0.0 < $1.0 }) { sensor("HID sensors", "Temperature", name, v) }
-        for k in smc.keys.sorted() { sensor("SMC", "Temperature", k, smc[k]) }
-
-        // ---- top processes ----
-        let top = procs.top(8).map { ["name": $0.name, "cpu": $0.cpu, "mem": $0.mem] as [String: Any] }
-
-        // ---- system ----
-        if now - hostCheckedAt > 60 { host = AgentInfo.computerName; hostCheckedAt = now }
-        let sys: [String: Any] = ["host": host, "os": osName, "uptime": mt_uptime(), "procs": procs.count, "admin": true]
+        let fans = smc.fans()
+        let (cores, total) = cpuLoad()
+        let (cpuTemp, coreTemps) = cpuTemps(hid)
+        let top = procs.top(8)
 
         var snap: [String: Any] = [
             "t": "snap",
-            "ts": Int64(Date().timeIntervalSince1970 * 1000),
-            "sys": sys, "cpu": cpu, "gpus": gpus, "disks": disks, "volumes": volumes,
-            "net": net, "fans": fans, "top": top,
+            "ts": Int(Date().timeIntervalSince1970 * 1000),
+            "sys": [
+                "host": cfg.name, "os": Sampler.osName, "uptime": uptime(),
+                "procs": procs.count, "threads": procs.threads, "admin": true,
+            ] as [String: Any],
         ]
-        snap["ram"] = ram
-        snap["battery"] = battery
-        snap["wall"] = visuals.wallpaperId
-        if let fg = visuals.current {
-            var f: [String: Any] = ["kind": fg.kind, "name": fg.name, "full": fg.full, "icon": true]
-            f["art"] = fg.art
-            snap["fg"] = f
+        var cpu: [String: Any] = ["name": Sampler.cpuName, "cores": cores, "coreTemps": coreTemps]
+        if let total = total { cpu["load"] = r1(total) }
+        if let t = cpuTemp { cpu["temp"] = r1(t) }
+        if havePower && pw.cpu_mhz > 0 { cpu["clock"] = pw.cpu_mhz.rounded() }
+        if havePower && pw.cpu_w >= 0 { cpu["power"] = r2(pw.cpu_w) }
+        snap["cpu"] = cpu
+        if var g = gpu(hid) {
+            if havePower && pw.gpu_w >= 0 { g["power"] = r2(pw.gpu_w) }
+            snap["gpus"] = [g]
         }
+        if let ram = ram() { snap["ram"] = ram }
+        let vols = volumes()
+        var dks = disks(hid)
+        if let root = vols.first, let u = root["used"] as? Int, let t = root["total"] as? Int, t > 0, !dks.isEmpty {
+            dks[0]["usedPct"] = r1(100 * Double(u) / Double(t))
+        }
+        snap["disks"] = dks
+        snap["volumes"] = vols
+        snap["net"] = net()
+        snap["fans"] = fans.map { ["name": $0.name, "rpm": $0.rpm.rounded()] }
+        if let b = battery() { snap["battery"] = b }
+        snap["top"] = top.map { ["name": $0.name, "cpu": $0.cpu, "mem": $0.mem] }
+        let (wall, fg) = visuals.current()
+        if let wall = wall { snap["wall"] = wall }
+        if let fg = fg { snap["fg"] = fg }
 
-        let plain = (try? JSONSerialization.data(withJSONObject: snap)) ?? Data("{}".utf8)
+        let p = (try? JSONSerialization.data(withJSONObject: snap)) ?? Data("{}".utf8)
+        var sensors: [[String: Any]] = hid.map { ["hw": $0.group, "type": "Temperature", "name": $0.name, "value": r1($0.value)] }
+        sensors += fans.map { ["hw": "SMC", "type": "Fan", "name": $0.name, "value": $0.rpm.rounded()] }
+        sensors += cores.enumerated().map { ["hw": Sampler.cpuName, "type": "Load", "name": "CPU Core #\($0.offset + 1)", "value": $0.element] }
+        sensors += extraSensors(snap, pw: havePower ? pw : nil, smc: smcT)
+        for i in sensors.indices {
+            guard let v = sensors[i]["value"] as? Double else { continue }
+            let key = "\(sensors[i]["hw"] ?? "")|\(sensors[i]["type"] ?? "")|\(sensors[i]["name"] ?? "")"
+            let mm = minMax[key].map { (min($0.min, v), max($0.max, v)) } ?? (v, v)
+            minMax[key] = mm
+            sensors[i]["min"] = mm.0
+            sensors[i]["max"] = mm.1
+        }
         snap["sensors"] = sensors
-        let full = (try? JSONSerialization.data(withJSONObject: snap)) ?? plain
+        let f = (try? JSONSerialization.data(withJSONObject: snap)) ?? p
+
         lock.lock()
-        _latest = plain
-        _latestSensors = full
-        _version += 1
+        plain = p; full = f; version += 1
         lock.unlock()
     }
 
-    /// Local volumes the user sees in Finder, the startup disk first.
-    private func readVolumes() -> [[String: Any]] {
-        let keys: [URLResourceKey] = [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
-                                      .volumeIsLocalKey, .volumeIsBrowsableKey, .volumeIsRootFileSystemKey,
-                                      .volumeIsReadOnlyKey]
-        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
-        var out: [(root: Bool, v: [String: Any])] = []
-        for u in urls {
-            guard let rv = try? u.resourceValues(forKeys: Set(keys)), rv.volumeIsLocal == true, rv.volumeIsBrowsable != false,
-                  let total = rv.volumeTotalCapacity, total > 1_000_000_000 else { continue }
-            let root = rv.volumeIsRootFileSystem == true || u.path == "/"
-            if rv.volumeIsReadOnly == true && !root { continue } // mounted installers and disk images
-            let avail = rv.volumeAvailableCapacity ?? 0
-            let name = rv.volumeName ?? u.lastPathComponent
-            out.append((root, ["name": name, "used": Int64(total - avail), "total": Int64(total)]))
+    private func r1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+    private func r2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+
+    /// Sensors besides HID temperatures, fans and core loads: what the phone's sensor list shows on Windows too.
+    private func extraSensors(_ snap: [String: Any], pw: mt_power_t?, smc: [String: Double]) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        func add(_ hw: String, _ type: String, _ name: String, _ v: Double?) {
+            if let v, v.isFinite { out.append(["hw": hw, "type": type, "name": name, "value": r2(v)]) }
         }
-        return out.sorted { $0.root && !$1.root }.map { $0.v }
+        let cpu = snap["cpu"] as? [String: Any]
+        add(Sampler.cpuName, "Load", "CPU Total", cpu?["load"] as? Double)
+        add(Sampler.cpuName, "Temperature", "CPU", cpu?["temp"] as? Double)
+        if let pw {
+            if pw.ecpu_mhz > 0 { add(Sampler.cpuName, "Clock", "E-cores", pw.ecpu_mhz) }
+            if pw.pcpu_mhz > 0 { add(Sampler.cpuName, "Clock", "P-cores", pw.pcpu_mhz) }
+            if pw.cpu_w >= 0 { add(Sampler.cpuName, "Power", "CPU Package", pw.cpu_w) }
+            if pw.ane_w >= 0 { add(Sampler.cpuName, "Power", "Neural Engine", pw.ane_w) }
+            if pw.dram_w >= 0 { add(Sampler.cpuName, "Power", "DRAM", pw.dram_w) }
+        }
+        if let g = (snap["gpus"] as? [[String: Any]])?.first {
+            let n = g["name"] as? String ?? "GPU"
+            add(n, "Load", "GPU Core", g["load"] as? Double)
+            add(n, "Power", "GPU", g["power"] as? Double)
+            add(n, "SmallData", "GPU Memory Used", g["memUsed"] as? Double)
+        }
+        if let ram = snap["ram"] as? [String: Any], let u = ram["used"] as? UInt64, let t = ram["total"] as? UInt64 {
+            add("Memory", "Load", "Memory", ram["load"] as? Double)
+            add("Memory", "Data", "Memory Used", Double(u) / 1_073_741_824)
+            add("Memory", "Data", "Memory Available", Double(t > u ? t - u : 0) / 1_073_741_824)
+        }
+        for d in snap["disks"] as? [[String: Any]] ?? [] {
+            let n = d["name"] as? String ?? "SSD"
+            add(n, "Throughput", "Read Rate", d["read"] as? Double)
+            add(n, "Throughput", "Write Rate", d["write"] as? Double)
+            add(n, "Load", "Used Space", d["usedPct"] as? Double)
+        }
+        if let net = snap["net"] as? [String: Any] {
+            add("Network", "Throughput", "Download Speed", net["down"] as? Double)
+            add("Network", "Throughput", "Upload Speed", net["up"] as? Double)
+        }
+        if let b = snap["battery"] as? [String: Any] {
+            add("Battery", "Level", "Charge Level", b["percent"] as? Double)
+            add("Battery", "Power", "Charge/Discharge Rate", b["rate"] as? Double)
+        }
+        var pstr = 0.0
+        if mt_smc_read("PSTR", &pstr) == 0, pstr > 0, pstr < 1000 { add("SMC", "Power", "System Total", pstr) }
+        for k in smc.keys.sorted() { add("SMC", "Temperature", k, smc[k]) }
+        return out
+    }
+
+    /* ---------------- CPU ---------------- */
+
+    static let cpuName: String = sysctlString("machdep.cpu.brand_string") ?? "Mac CPU"
+
+    private func cpuLoad() -> ([Double], Double?) {
+        var n: natural_t = 0
+        var info: processor_info_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &n, &info, &count) == KERN_SUCCESS,
+              let info = info else { return ([], nil) }
+        defer { vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info), vm_size_t(Int(count) * MemoryLayout<integer_t>.stride)) }
+        var ticks: [[UInt32]] = []
+        for i in 0..<Int(n) {
+            let b = Int(CPU_STATE_MAX) * i
+            ticks.append([
+                UInt32(bitPattern: info[b + Int(CPU_STATE_USER)]), UInt32(bitPattern: info[b + Int(CPU_STATE_SYSTEM)]),
+                UInt32(bitPattern: info[b + Int(CPU_STATE_NICE)]), UInt32(bitPattern: info[b + Int(CPU_STATE_IDLE)]),
+            ])
+        }
+        defer { prevTicks = ticks }
+        guard prevTicks.count == ticks.count else { return ([], nil) }
+        var loads: [Double] = []
+        var busyAll: UInt64 = 0, totalAll: UInt64 = 0
+        for (a, b) in zip(prevTicks, ticks) {
+            let d = (0..<4).map { UInt64(b[$0] &- a[$0]) }
+            let busy = d[0] + d[1] + d[2], total = busy + d[3]
+            busyAll += busy; totalAll += total
+            loads.append(total == 0 ? 0 : r1(100 * Double(busy) / Double(total)))
+        }
+        return (loads, totalAll == 0 ? nil : 100 * Double(busyAll) / Double(totalAll))
+    }
+
+    /// Apple Silicon: the hottest of the CPU die sensors; Intel Macs: the SMC's CPU proximity sensor.
+    private func cpuTemps(_ hid: [TempSensors.Reading]) -> (Double?, [Double]) {
+        let cpu = hid.filter { $0.group == "CPU" }
+        if !cpu.isEmpty { return (cpu.map { $0.value }.max(), cpu.map { r1($0.value) }) }
+        return (smc.cpuTemp(), [])
+    }
+
+    /* ---------------- GPU ---------------- */
+
+    private func gpu(_ hid: [TempSensors.Reading]) -> [String: Any]? {
+        var result: [String: Any]?
+        var it: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &it) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(it) }
+        while case let s = IOIteratorNext(it), s != 0 {
+            defer { IOObjectRelease(s) }
+            guard result == nil,
+                  let stats = IORegistryEntryCreateCFProperty(s, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
+                    .takeRetainedValue() as? [String: Any] else { continue }
+            var g: [String: Any] = ["name": (ioString(s, "model") ?? Sampler.cpuName + " GPU")]
+            if let u = stats["Device Utilization %"] as? Int { g["load"] = Double(u) }
+            else if let u = stats["GPU Activity(%)"] as? Int { g["load"] = Double(u) }
+            if let m = stats["In use system memory"] as? Int { g["memUsed"] = (Double(m) / 1_048_576).rounded() }
+            else if let m = stats["vramUsedBytes"] as? Int { g["memUsed"] = (Double(m) / 1_048_576).rounded() }
+            let t = hid.filter { $0.group == "GPU" }.map { $0.value }.max()
+            if let t = t { g["temp"] = r1(t) }
+            result = g
+        }
+        return result
+    }
+
+    /* ---------------- RAM ---------------- */
+
+    /// "Memory used" the way Activity Monitor counts it: app memory + wired + compressed.
+    private func ram() -> [String: Any]? {
+        var stats = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let r = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
+        }
+        guard r == KERN_SUCCESS else { return nil }
+        var pageSize: vm_size_t = 0
+        host_page_size(mach_host_self(), &pageSize)
+        let page = UInt64(pageSize)
+        let app = UInt64(stats.internal_page_count) - UInt64(min(stats.purgeable_count, stats.internal_page_count))
+        let used = (app + UInt64(stats.wire_count) + UInt64(stats.compressor_page_count)) * page
+        let total = ProcessInfo.processInfo.physicalMemory
+        return ["used": used, "total": total, "load": r1(100 * Double(used) / Double(total))]
+    }
+
+    /* ---------------- disks ---------------- */
+
+    /// Total read/write of the internal drives (IOBlockStorageDriver statistics), named after the SSD.
+    private func disks(_ hid: [TempSensors.Reading]) -> [[String: Any]] {
+        var it: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &it) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(it) }
+        var rd: UInt64 = 0, wr: UInt64 = 0
+        var name: String?
+        while case let s = IOIteratorNext(it), s != 0 {
+            defer { IOObjectRelease(s) }
+            if let st = IORegistryEntryCreateCFProperty(s, "Statistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] {
+                rd += (st["Bytes (Read)"] as? UInt64) ?? UInt64((st["Bytes (Read)"] as? Int) ?? 0)
+                wr += (st["Bytes (Write)"] as? UInt64) ?? UInt64((st["Bytes (Write)"] as? Int) ?? 0)
+            }
+            if name == nil {
+                var parent: io_registry_entry_t = 0
+                if IORegistryEntryGetParentEntry(s, kIOServicePlane, &parent) == KERN_SUCCESS {
+                    if let dc = IORegistryEntryCreateCFProperty(parent, "Device Characteristics" as CFString, kCFAllocatorDefault, 0)?
+                        .takeRetainedValue() as? [String: Any], let p = dc["Product Name"] as? String {
+                        name = p.trimmingCharacters(in: .whitespaces)
+                    }
+                    IOObjectRelease(parent)
+                }
+            }
+        }
+        let now = Date().timeIntervalSince1970
+        var read = 0.0, write = 0.0
+        if let p = prevDisk, now > p.at, rd >= p.r, wr >= p.w {
+            read = Double(rd - p.r) / (now - p.at)
+            write = Double(wr - p.w) / (now - p.at)
+        }
+        prevDisk = (rd, wr, now)
+        var d: [String: Any] = ["name": name ?? "SSD", "read": read.rounded(), "write": write.rounded()]
+        if let t = hid.filter({ $0.group == "SSD" }).map({ $0.value }).max() { d["temp"] = r1(t) }
+        return [d]
+    }
+
+    private func volumes() -> [[String: Any]] {
+        let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+                                      .volumeAvailableCapacityKey, .volumeIsInternalKey, .volumeIsRootFileSystemKey]
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+        var list: [(root: Bool, v: [String: Any])] = []
+        for u in urls {
+            guard let r = try? u.resourceValues(forKeys: Set(keys)), r.volumeIsInternal == true || r.volumeIsRootFileSystem == true,
+                  let total = r.volumeTotalCapacity, total > 0 else { continue }
+            let free = r.volumeAvailableCapacityForImportantUsage.map { Int($0) } ?? r.volumeAvailableCapacity ?? 0
+            list.append((r.volumeIsRootFileSystem == true,
+                         ["name": r.volumeLocalizedName ?? u.lastPathComponent, "used": max(0, total - free), "total": total]))
+        }
+        return list.sorted { $0.root && !$1.root }.map { $0.v }
+    }
+
+    /* ---------------- network ---------------- */
+
+    private func net() -> [String: Any] {
+        var ifs: UnsafeMutablePointer<ifaddrs>?
+        if getifaddrs(&ifs) == 0, let first = ifs {
+            var p: UnsafeMutablePointer<ifaddrs>? = first
+            while let a = p {
+                defer { p = a.pointee.ifa_next }
+                guard let sa = a.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_LINK), let data = a.pointee.ifa_data else { continue }
+                let name = String(cString: a.pointee.ifa_name)
+                if ["lo", "utun", "awdl", "llw", "bridge", "anpi", "ap", "gif", "stf"].contains(where: { name.hasPrefix($0) }) { continue }
+                let d = data.assumingMemoryBound(to: if_data.self).pointee
+                // the counters are 32-bit: add up the deltas so a wrap does not show as a huge spike
+                if let old = netRaw[name] {
+                    netTotal.0 += UInt64(d.ifi_ibytes &- old.0)
+                    netTotal.1 += UInt64(d.ifi_obytes &- old.1)
+                }
+                netRaw[name] = (d.ifi_ibytes, d.ifi_obytes)
+            }
+            freeifaddrs(ifs)
+        }
+        let now = Date().timeIntervalSince1970
+        var down = 0.0, up = 0.0
+        if let p = prevNet, now > p.at {
+            down = Double(netTotal.0 - p.rx) / (now - p.at)
+            up = Double(netTotal.1 - p.tx) / (now - p.at)
+        }
+        prevNet = (netTotal.0, netTotal.1, now)
+        var n: [String: Any] = ["down": down.rounded(), "up": up.rounded(), "target": cfg.pingTarget]
+        let s = ping.stats()
+        if let v = s.ping { n["ping"] = v }
+        if let v = s.jitter { n["jitter"] = v }
+        if let v = s.loss { n["loss"] = v }
+        return n
+    }
+
+    /* ---------------- battery ---------------- */
+
+    private func battery() -> [String: Any]? {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        for ps in list {
+            guard let d = IOPSGetPowerSourceDescription(blob, ps)?.takeUnretainedValue() as? [String: Any],
+                  (d[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType,
+                  let cur = d[kIOPSCurrentCapacityKey] as? Int, let max = d[kIOPSMaxCapacityKey] as? Int, max > 0 else { continue }
+            let plugged = (d[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
+            var b: [String: Any] = ["percent": (100 * Double(cur) / Double(max)).rounded(), "plugged": plugged]
+            if let w = batteryWatts() { b["rate"] = w }
+            return b
+        }
+        return nil
+    }
+
+    /// Charge (+) or discharge (−) power from AppleSmartBattery, in W.
+    private func batteryWatts() -> Double? {
+        let s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard s != 0 else { return nil }
+        defer { IOObjectRelease(s) }
+        func num(_ k: String) -> Int? {
+            IORegistryEntryCreateCFProperty(s, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Int
+        }
+        guard let mv = num("Voltage"), let ma = num("InstantAmperage") ?? num("Amperage") else { return nil }
+        let amps = Double(Int16(truncatingIfNeeded: ma)) / 1000
+        return r1(Double(mv) / 1000 * amps)
+    }
+
+    /* ---------------- system ---------------- */
+
+    static let osName: String = {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "macOS \(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
+    }()
+
+    private func uptime() -> Int {
+        var tv = timeval()
+        var size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &tv, &size, nil, 0) == 0 else { return 0 }
+        return Int(Date().timeIntervalSince1970) - tv.tv_sec
     }
 }
 
-func r2(_ v: Double?) -> Double? {
-    guard let v, v.isFinite else { return nil }
-    return (v * 100).rounded() / 100
+func sysctlString(_ name: String) -> String? {
+    var size = 0
+    guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+    var buf = [CChar](repeating: 0, count: size)
+    guard sysctlbyname(name, &buf, &size, nil, 0) == 0 else { return nil }
+    return String(cString: buf)
 }
 
-func r1(_ v: Double) -> Double { v.isFinite ? (v * 10).rounded() / 10 : 0 }
+func ioString(_ s: io_registry_entry_t, _ key: String) -> String? {
+    guard let v = IORegistryEntryCreateCFProperty(s, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() else { return nil }
+    if let str = v as? String { return str }
+    if let d = v as? Data { return String(decoding: d.prefix { $0 != 0 }, as: UTF8.self) }
+    return nil
+}
+
+/* ======================================================================= ping */
+
+/// Pings a host once per second with /sbin/ping; average latency, jitter and loss over the last 30 tries.
+final class PingMonitor {
+    private let host: String
+    private var hist: [Double?] = []
+    private let lock = NSLock()
+
+    init(host: String) {
+        self.host = host
+        let t = Thread { [weak self] in
+            while let self = self {
+                let rtt = self.once()
+                self.lock.lock()
+                self.hist.append(rtt)
+                if self.hist.count > 30 { self.hist.removeFirst() }
+                self.lock.unlock()
+                Thread.sleep(forTimeInterval: rtt == nil ? 0.5 : 1)
+            }
+        }
+        t.name = "ping"
+        t.start()
+    }
+
+    private func once() -> Double? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/sbin/ping")
+        p.arguments = ["-c", "1", "-t", "1", "-q", host]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        // "round-trip min/avg/max/stddev = 12.345/12.345/12.345/0.000 ms"
+        let s = String(decoding: data, as: UTF8.self)
+        guard p.terminationStatus == 0, let eq = s.range(of: "= ", options: .backwards) else { return nil }
+        let first = s[eq.upperBound...].split(separator: "/").first
+        return first.flatMap { Double($0) }
+    }
+
+    func stats() -> (ping: Double?, jitter: Double?, loss: Double?) {
+        lock.lock(); defer { lock.unlock() }
+        guard !hist.isEmpty else { return (nil, nil, nil) }
+        let ok = hist.compactMap { $0 }
+        let loss = (1000 * Double(hist.count - ok.count) / Double(hist.count)).rounded() / 10
+        guard !ok.isEmpty else { return (nil, nil, loss) }
+        let recent = ok.suffix(5)
+        let avg = (recent.reduce(0, +) / Double(recent.count) * 10).rounded() / 10
+        var jitter: Double?
+        if ok.count > 1 {
+            let diffs = zip(ok, ok.dropFirst()).map { abs($0 - $1) }
+            jitter = (diffs.reduce(0, +) / Double(diffs.count) * 10).rounded() / 10
+        }
+        return (avg, jitter, loss)
+    }
+}
+
+/* ======================================================================= processes */
+
+/// Top processes by CPU (grouped by name) and the process / thread counts, refreshed every 2 s.
+/// Without root only this user's processes report CPU time, which is what matters for "who loads the Mac".
+final class ProcessMonitor {
+    struct Proc { let name: String; let cpu: Double; let mem: Int }
+    private var prev: [Int32: UInt64] = [:]
+    private var prevAt: TimeInterval = 0
+    private var cached: [Proc] = []
+    private var nextRefresh: TimeInterval = 0
+    private(set) var count = 0
+    private(set) var threads = 0
+    private let timebase: Double = {
+        var tb = mach_timebase_info_data_t()
+        mach_timebase_info(&tb)
+        return Double(tb.numer) / Double(tb.denom)
+    }()
+    private let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
+
+    func top(_ n: Int) -> [Proc] {
+        let now = Date().timeIntervalSince1970
+        if now >= nextRefresh { refresh(now); nextRefresh = now + 2 }
+        return Array(cached.prefix(n))
+    }
+
+    private func refresh(_ now: TimeInterval) {
+        let n = proc_listallpids(nil, 0)
+        guard n > 0 else { return }
+        var pids = [pid_t](repeating: 0, count: Int(n) + 32)
+        let got = pids.withUnsafeMutableBufferPointer { proc_listallpids($0.baseAddress, Int32($0.count * MemoryLayout<pid_t>.size)) }
+        pids = Array(pids.prefix(Int(max(0, got))))
+        count = pids.count
+        let dt = prevAt == 0 ? 0 : now - prevAt
+        var groups: [String: (cpu: Double, mem: Int)] = [:]
+        var seen: [Int32: UInt64] = [:]
+        var thr = 0
+        var nameBuf = [CChar](repeating: 0, count: 256)
+        for pid in pids where pid > 0 {
+            var ti = proc_taskinfo()
+            let size = Int32(MemoryLayout<proc_taskinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &ti, size) == size else { continue }
+            thr += Int(ti.pti_threadnum)
+            guard proc_name(pid, &nameBuf, UInt32(nameBuf.count)) > 0 else { continue }
+            let name = String(cString: nameBuf)
+            let t = ti.pti_total_user + ti.pti_total_system
+            seen[pid] = t
+            var cpu = 0.0
+            if dt > 0, let old = prev[pid], t >= old {
+                cpu = Double(t - old) * timebase / 1e9 / dt / cores * 100
+            }
+            let g = groups[name] ?? (0, 0)
+            groups[name] = (g.cpu + cpu, g.mem + Int(ti.pti_resident_size))
+        }
+        threads = thr
+        prev = seen
+        prevAt = now
+        cached = groups.map { Proc(name: $0.key, cpu: (max(0, $0.value.cpu) * 10).rounded() / 10, mem: $0.value.mem) }
+            .sorted { $0.cpu != $1.cpu ? $0.cpu > $1.cpu : $0.mem > $1.mem }
+    }
+}

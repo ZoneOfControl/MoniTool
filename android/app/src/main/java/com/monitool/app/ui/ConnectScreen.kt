@@ -52,12 +52,15 @@ import com.monitool.app.i18n.S
 /** Direct download of the newest Windows agent: opening it on the PC starts the download right away. */
 private const val AGENT_URL = "https://github.com/ZoneOfControl/MoniTool/releases/latest/download/MoniToolAgent.exe"
 
+/** The macOS agent: a zipped MoniTool.app. */
+private const val MAC_AGENT_URL = "https://github.com/ZoneOfControl/MoniTool/releases/latest/download/MoniToolAgent-mac.zip"
+
 /** Opens the system share sheet so the user can send the link to themselves and open it on the PC. */
-private fun shareAgentLink(context: Context) {
+private fun shareAgentLink(context: Context, mac: Boolean = false) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, S.agentForWindows)
-        putExtra(Intent.EXTRA_TEXT, S.agentShareText + "\n$AGENT_URL")
+        putExtra(Intent.EXTRA_SUBJECT, if (mac) S.agentForMac else S.agentForWindows)
+        putExtra(Intent.EXTRA_TEXT, (if (mac) S.agentShareTextMac else S.agentShareText) + "\n" + if (mac) MAC_AGENT_URL else AGENT_URL)
     }
     context.startActivity(Intent.createChooser(send, S.sendLinkToPc))
 }
@@ -128,6 +131,11 @@ fun ConnectScreen(
                         S.installSteps,
                         color = C.dim, fontSize = 14.sp, lineHeight = 20.sp,
                     )
+                    Text(S.onMac, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    Text(S.macSteps, color = C.dim, fontSize = 14.sp, lineHeight = 20.sp)
+                    Text(S.linkForMac, color = C.cpu, fontSize = 15.sp,
+                        modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).clickable { shareAgentLink(context, mac = true) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp))
                 } }
             }
             fresh.forEach { f ->

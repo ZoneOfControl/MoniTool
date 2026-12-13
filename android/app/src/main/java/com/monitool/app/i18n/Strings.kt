@@ -158,6 +158,36 @@ object S {
         "MoniTool Agent per Windows (aprilo sul computer e il file verrà scaricato):",
         "MoniTool Agent para Windows (abra no computador e o arquivo será baixado):",
     )
+    val agentForMac get() = tr("MoniTool Agent for Mac", "MoniTool Agent для Mac", "MoniTool Agent для Mac", "MoniTool Agent für Mac",
+        "MoniTool Agent para Mac", "MoniTool Agent per Mac", "MoniTool Agent para Mac")
+    val agentShareTextMac get() = tr(
+        "MoniTool Agent for Mac (open it on the Mac, unzip and open MoniTool):",
+        "MoniTool Agent для Mac (відкрийте на Маку, розпакуйте й відкрийте MoniTool):",
+        "MoniTool Agent для Mac (откройте на Маке, распакуйте и откройте MoniTool):",
+        "MoniTool Agent für Mac (auf dem Mac öffnen, entpacken und MoniTool öffnen):",
+        "MoniTool Agent para Mac (ábrelo en el Mac, descomprímelo y abre MoniTool):",
+        "MoniTool Agent per Mac (aprilo sul Mac, estrai l'archivio e apri MoniTool):",
+        "MoniTool Agent para Mac (abra no Mac, descompacte e abra o MoniTool):",
+    )
+    val onMac get() = tr("Have a Mac?", "Маєте Мак?", "У вас Мак?", "Sie haben einen Mac?", "¿Tienes un Mac?", "Hai un Mac?", "Tem um Mac?")
+    val macSteps get() = tr(
+        "Send yourself the Mac version, unzip it and open MoniTool. The first time macOS says it cannot check the developer: " +
+            "System Settings → Privacy & Security → “Open Anyway”.",
+        "Надішліть собі версію для Мака, розпакуйте й відкрийте MoniTool. Уперше macOS скаже, що не може перевірити розробника: " +
+            "Системні параметри → Конфіденційність і безпека → «Усе одно відкрити».",
+        "Отправьте себе версию для Мака, распакуйте и откройте MoniTool. В первый раз macOS скажет, что не может проверить разработчика: " +
+            "Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».",
+        "Senden Sie sich die Mac-Version, entpacken Sie sie und öffnen Sie MoniTool. Beim ersten Mal meldet macOS, dass der Entwickler nicht geprüft werden kann: " +
+            "Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.",
+        "Envíate la versión para Mac, descomprímela y abre MoniTool. La primera vez macOS dirá que no puede verificar al desarrollador: " +
+            "Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente».",
+        "Invia a te stesso la versione per Mac, estrai l'archivio e apri MoniTool. La prima volta macOS dirà che non può verificare lo sviluppatore: " +
+            "Impostazioni di Sistema → Privacy e sicurezza → «Apri comunque».",
+        "Envie para você a versão para Mac, descompacte e abra o MoniTool. Na primeira vez o macOS dirá que não pode verificar o desenvolvedor: " +
+            "Ajustes do Sistema → Privacidade e Segurança → “Abrir Mesmo Assim”.",
+    )
+    val linkForMac get() = tr("Send link for Mac", "Надіслати посилання для Мака", "Отправить ссылку для Мака", "Link für Mac senden",
+        "Enviar enlace para Mac", "Invia link per Mac", "Enviar link para Mac")
     val sendLinkToPc get() = tr("Send the link to your PC", "Надіслати посилання на ПК", "Отправить ссылку на ПК", "Link an den PC senden",
         "Enviar el enlace al PC", "Invia il link al PC", "Enviar o link para o PC")
     val linkCopied get() = tr("Link copied", "Посилання скопійовано", "Ссылка скопирована", "Link kopiert", "Enlace copiado", "Link copiato", "Link copiado")

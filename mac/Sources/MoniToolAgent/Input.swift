@@ -1,280 +1,190 @@
 import AppKit
 import ApplicationServices
-import Foundation
+import CoreGraphics
 
-/// Pointer, keyboard and media keys through CGEvent. macOS delivers these only when the user has allowed
-/// MoniTool Agent in System Settings → Privacy & Security → Accessibility; until then they are dropped.
-/// Called only on Deck's command queue.
+/// Mouse, keyboard and media keys through CGEvent. macOS asks once for Accessibility permission
+/// (System Settings → Privacy & Security → Accessibility); until it is given, events are silently dropped.
 enum Input {
     private static let src = CGEventSource(stateID: .hidSystemState)
-    private static var down: Set<String> = []
-    private static var lastClick: (time: TimeInterval, button: String, pos: CGPoint, count: Int64) = (0, "", .zero, 0)
-    private static var scrollAcc = (x: 0.0, y: 0.0)
-    private static var askedThisRun = false
+    private static var down: Set<UInt32> = [] // pressed buttons (CGMouseButton raw values)
+    private static var lastClick: (button: UInt32, at: TimeInterval, count: Int64) = (99, 0, 0)
+    private static var asked = false
 
-    /// Asks for the Accessibility permission once per run when a command needs it.
-    private static func ensureTrusted() -> Bool {
+    /// True when macOS lets us post events; the first time it is not, the system prompt is shown.
+    @discardableResult
+    static func trusted(prompt: Bool = true) -> Bool {
         if AXIsProcessTrusted() { return true }
-        if !askedThisRun {
-            askedThisRun = true
-            DispatchQueue.main.async { Accessibility.prompt() }
+        if prompt && !asked {
+            asked = true
+            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(opts)
         }
         return false
     }
 
-    private static var location: CGPoint { CGEvent(source: nil)?.location ?? .zero }
+    private static func location() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
-    /// Keeps the pointer on a display; CGEvent coordinates are global, top-left origin.
-    private static func clamp(_ p: CGPoint, from old: CGPoint) -> CGPoint {
-        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
-        var n: UInt32 = 0
-        CGGetActiveDisplayList(16, &ids, &n)
-        let rects = ids.prefix(Int(n)).map { CGDisplayBounds($0) }
+    /// The point moved by (dx, dy), kept on a display.
+    private static func clamp(_ p: CGPoint, from: CGPoint) -> CGPoint {
+        var count: UInt32 = 0
+        CGGetActiveDisplayList(0, nil, &count)
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        CGGetActiveDisplayList(count, &ids, &count)
+        let rects = ids.map { CGDisplayBounds($0) }
         if rects.contains(where: { $0.contains(p) }) { return p }
-        guard let r = rects.first(where: { $0.contains(old) }) ?? rects.first else { return p }
+        let r = rects.first(where: { $0.contains(from) }) ?? rects.first ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
         return CGPoint(x: min(max(p.x, r.minX), r.maxX - 1), y: min(max(p.y, r.minY), r.maxY - 1))
     }
 
-    private static func mouseType(_ b: String, down isDown: Bool) -> (CGEventType, CGMouseButton) {
+    private static func button(_ b: String) -> (CGMouseButton, CGEventType, CGEventType, CGEventType) {
         switch b {
-        case "right": return (isDown ? .rightMouseDown : .rightMouseUp, .right)
-        case "middle": return (isDown ? .otherMouseDown : .otherMouseUp, .center)
-        default: return (isDown ? .leftMouseDown : .leftMouseUp, .left)
+        case "right": return (.right, .rightMouseDown, .rightMouseUp, .rightMouseDragged)
+        case "middle": return (.center, .otherMouseDown, .otherMouseUp, .otherMouseDragged)
+        default: return (.left, .leftMouseDown, .leftMouseUp, .leftMouseDragged)
         }
     }
 
-    static func move(dx: Double, dy: Double) {
-        guard dx != 0 || dy != 0, ensureTrusted() else { return }
-        let dx = min(500, max(-500, dx)), dy = min(500, max(-500, dy))
-        let old = location
-        let p = clamp(CGPoint(x: old.x + dx, y: old.y + dy), from: old)
-        let (type, btn): (CGEventType, CGMouseButton) =
-            down.contains("left") ? (.leftMouseDragged, .left)
-            : down.contains("right") ? (.rightMouseDragged, .right)
-            : down.contains("middle") ? (.otherMouseDragged, .center)
-            : (.mouseMoved, .left)
-        guard let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: btn) else { return }
-        e.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
-        e.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
-        e.post(tap: .cghidEventTap)
+    static func move(_ dx: Double, _ dy: Double) {
+        guard dx != 0 || dy != 0 else { return }
+        let from = location()
+        let p = clamp(CGPoint(x: from.x + max(-500, min(500, dx)), y: from.y + max(-500, min(500, dy))), from: from)
+        // while a button is held (drag & drop) macOS wants "dragged" events, not "moved"
+        let held = down.first.map { CGMouseButton(rawValue: $0) ?? .left }
+        let type: CGEventType
+        switch held {
+        case .some(.left): type = .leftMouseDragged
+        case .some(.right): type = .rightMouseDragged
+        case .some: type = .otherMouseDragged
+        case .none: type = .mouseMoved
+        }
+        CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: held ?? .left)?.post(tap: .cghidEventTap)
     }
 
     static func click(_ b: String) {
-        guard ensureTrusted() else { return }
-        let p = location
+        let (btn, dn, up, _) = button(b)
+        // two taps in a row are a double click: macOS needs the click count, it does not work it out itself
         let now = ProcessInfo.processInfo.systemUptime
-        // a second tap soon after at the same spot is a double click
-        var count: Int64 = 1
-        if lastClick.button == b, now - lastClick.time < NSEvent.doubleClickInterval,
-           abs(lastClick.pos.x - p.x) < 5, abs(lastClick.pos.y - p.y) < 5 {
-            count = min(lastClick.count + 1, 3)
-        }
-        lastClick = (now, b, p, count)
-        for isDown in [true, false] {
-            let (type, btn) = mouseType(b, down: isDown)
-            guard let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: btn) else { continue }
-            e.setIntegerValueField(.mouseEventClickState, value: count)
-            e.post(tap: .cghidEventTap)
+        let n: Int64 = lastClick.button == btn.rawValue && now - lastClick.at < NSEvent.doubleClickInterval ? min(lastClick.count + 1, 3) : 1
+        lastClick = (btn.rawValue, now, n)
+        let p = location()
+        for t in [dn, up] {
+            let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: btn)
+            e?.setIntegerValueField(.mouseEventClickState, value: n)
+            e?.post(tap: .cghidEventTap)
         }
     }
 
-    static func button(_ b: String, down isDown: Bool) {
-        guard ensureTrusted() else { return }
-        let (type, btn) = mouseType(b, down: isDown)
-        if isDown { down.insert(b) } else { down.remove(b) }
-        guard let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: location, mouseButton: btn) else { return }
-        e.setIntegerValueField(.mouseEventClickState, value: 1)
-        e.post(tap: .cghidEventTap)
+    static func button(_ b: String, isDown: Bool) {
+        let (btn, dn, up, _) = button(b)
+        if isDown { down.insert(btn.rawValue) } else { down.remove(btn.rawValue) }
+        CGEvent(mouseEventSource: src, mouseType: isDown ? dn : up, mouseCursorPosition: location(), mouseButton: btn)?.post(tap: .cghidEventTap)
     }
 
-    /// Windows wheel units (120 = one notch); positive [dy] scrolls up, positive [dx] right. Sent as smooth pixels.
-    static func scroll(dy: Double, dx: Double) {
-        guard ensureTrusted() else { return }
-        scrollAcc.y += min(1200, max(-1200, dy)) * 0.4
-        scrollAcc.x += min(1200, max(-1200, dx)) * 0.4
-        let py = Int32(scrollAcc.y.rounded(.towardZero)), px = Int32(scrollAcc.x.rounded(.towardZero))
-        guard py != 0 || px != 0 else { return }
-        scrollAcc.y -= Double(py)
-        scrollAcc.x -= Double(px)
-        // CGEvent: positive wheel1 scrolls up, positive wheel2 scrolls left
-        CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: py, wheel2: -px, wheel3: 0)?
+    /// Positive dy scrolls up, like the Windows wheel; the phone sends ±20 per step.
+    static func scroll(_ dy: Double, _ dx: Double) {
+        CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2,
+                wheel1: Int32(max(-2000, min(2000, dy))), wheel2: Int32(max(-2000, min(2000, dx))), wheel3: 0)?
             .post(tap: .cghidEventTap)
     }
 
-    static func text(_ s: String) {
-        guard ensureTrusted() else { return }
-        var chunk: [UniChar] = []
-        func flush() {
-            guard !chunk.isEmpty else { return }
-            for isDown in [true, false] {
-                guard let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: isDown) else { continue }
-                e.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
-                e.post(tap: .cghidEventTap)
-            }
-            chunk = []
-        }
-        for ch in s.replacingOccurrences(of: "\r\n", with: "\n") {
-            if ch == "\n" || ch == "\t" {
-                flush()
-                tap(ch == "\n" ? 36 : 48, flags: [])
-                continue
-            }
-            // one character per event: apps that read keyDown one at a time still get all of it
-            chunk = Array(String(ch).utf16)
-            flush()
-        }
-    }
+    /* ---------------------------------------------------------------- keyboard */
 
-    /* ---------------------------------------------------------------- key combinations */
-
-    /// The phone sends Windows combinations; these are the Mac way to do the same thing.
-    private static let windowsToMac: [String: String] = [
-        "win+d": "f11",                 // Show Desktop
-        "alt+tab": "cmd+tab",
-        "alt+f4": "cmd+w",
-        "win+shift+s": "cmd+shift+5",   // screenshot toolbar
-        "prtsc": "cmd+shift+3",
-        "f11": "macctrl+cmd+f",         // full screen
-        "win": "cmd+space",             // Start menu → Spotlight
-        "win+r": "cmd+space",
-        "win+l": "macctrl+cmd+q",       // lock
-        "win+e": "cmd+alt+space",       // Explorer → Finder search window
-        "ctrl+alt+del": "cmd+alt+esc",
+    private static let codes: [String: CGKeyCode] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14,
+        "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29,
+        "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
+        "enter": 0x24, "tab": 0x30, "space": 0x31, "backspace": 0x33, "esc": 0x35, "delete": 0x75,
+        "home": 0x73, "end": 0x77, "pageup": 0x74, "pagedown": 0x79,
+        "left": 0x7B, "right": 0x7C, "down": 0x7D, "up": 0x7E,
+        "f1": 0x7A, "f2": 0x78, "f3": 0x63, "f4": 0x76, "f5": 0x60, "f6": 0x61, "f7": 0x62, "f8": 0x64,
+        "f9": 0x65, "f10": 0x6D, "f11": 0x67, "f12": 0x6F,
     ]
 
+    private static let modifiers: [String: (CGKeyCode, CGEventFlags)] = [
+        "cmd": (0x37, .maskCommand), "shift": (0x38, .maskShift), "alt": (0x3A, .maskAlternate), "ctrl": (0x3B, .maskControl),
+    ]
+
+    /// The phone speaks Windows ("win+d", "alt+tab", "ctrl+c"): the same intent on a Mac.
+    private static let windowsToMac: [String: String] = [
+        "win+d": "f11",                // show desktop
+        "alt+tab": "cmd+tab",
+        "alt+f4": "cmd+w",             // close the window
+        "win+shift+s": "cmd+shift+5",  // screenshot tool
+        "ctrl+c": "cmd+c", "ctrl+v": "cmd+v", "ctrl+x": "cmd+x", "ctrl+z": "cmd+z", "ctrl+a": "cmd+a",
+        "ctrl+s": "cmd+s", "ctrl+f": "cmd+f", "ctrl+t": "cmd+t", "ctrl+w": "cmd+w", "ctrl+y": "cmd+shift+z",
+        "f11": "ctrl+cmd+f",           // full screen
+    ]
+
+    /// "ctrl+shift+esc" (Task Manager) opens Activity Monitor; anything else is pressed as a combination.
     static func keys(_ combo: String) {
         let c = combo.lowercased().replacingOccurrences(of: " ", with: "")
-        if c == "ctrl+shift+esc" { // Task Manager → Activity Monitor
-            let url = URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        if c == "ctrl+shift+esc" {
+            DispatchQueue.main.async {
+                NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"),
+                                                   configuration: NSWorkspace.OpenConfiguration())
+            }
             return
         }
-        switch c {
-        case "mediaplay", "medianext", "mediaprev": media(String(c.dropFirst(5))); return
-        case "volup": systemKey(0); return
-        case "voldown": systemKey(1); return
-        case "volmute": systemKey(7); return
-        default: break
-        }
-        guard ensureTrusted() else { return }
-        let parts = (windowsToMac[c] ?? c).split(separator: "+").map(String.init)
-        guard !parts.isEmpty, parts.count <= 5 else { return }
-        var flags: CGEventFlags = []
-        var mods: [CGKeyCode] = []
-        var main: [CGKeyCode] = []
+        let parts = (windowsToMac[c] ?? c).split(separator: "+").map { String($0) }.prefix(5)
+        var mods: [(CGKeyCode, CGEventFlags)] = []
+        var key: CGKeyCode?
         for p in parts {
-            switch p {
-            case "ctrl", "cmd", "command", "win": flags.insert(.maskCommand); mods.append(55)
-            case "shift": flags.insert(.maskShift); mods.append(56)
-            case "alt", "opt", "option": flags.insert(.maskAlternate); mods.append(58)
-            case "macctrl", "control": flags.insert(.maskControl); mods.append(59)
-            default:
-                guard let k = keyCode(p) else { return }
-                main.append(k)
-            }
+            let name = p == "win" ? "cmd" : p
+            if let m = modifiers[name] { mods.append(m) } else { key = codes[name] }
         }
-        // modifiers go down first and up last, so app switchers and shortcuts see them held
-        var held: CGEventFlags = []
+        guard let k = key else { return }
+        var flags = CGEventFlags()
         for m in mods {
-            held.insert(flag(for: m))
-            post(m, down: true, flags: held)
+            flags.insert(m.1)
+            let e = CGEvent(keyboardEventSource: src, virtualKey: m.0, keyDown: true)
+            e?.flags = flags
+            e?.post(tap: .cghidEventTap)
         }
-        for k in main {
-            post(k, down: true, flags: flags)
-            post(k, down: false, flags: flags)
+        for isDown in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: isDown)
+            e?.flags = flags
+            e?.post(tap: .cghidEventTap)
         }
         for m in mods.reversed() {
-            held.remove(flag(for: m))
-            post(m, down: false, flags: held)
+            flags.remove(m.1)
+            let e = CGEvent(keyboardEventSource: src, virtualKey: m.0, keyDown: false)
+            e?.flags = flags
+            e?.post(tap: .cghidEventTap)
         }
     }
 
-    private static func flag(for mod: CGKeyCode) -> CGEventFlags {
-        switch mod {
-        case 55: return .maskCommand
-        case 56: return .maskShift
-        case 58: return .maskAlternate
-        default: return .maskControl
-        }
-    }
-
-    private static func post(_ key: CGKeyCode, down: Bool, flags: CGEventFlags) {
-        guard let e = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: down) else { return }
-        e.flags = flags
-        e.post(tap: .cghidEventTap)
-    }
-
-    private static func tap(_ key: CGKeyCode, flags: CGEventFlags) {
-        post(key, down: true, flags: flags)
-        post(key, down: false, flags: flags)
-    }
-
-    /// ANSI virtual key codes (Carbon kVK_*).
-    private static func keyCode(_ k: String) -> CGKeyCode? {
-        let letters: [Character: CGKeyCode] = [
-            "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12,
-            "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23,
-            "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40,
-            "n": 45, "m": 46,
-        ]
-        if k.count == 1, let c = k.first, let code = letters[c] { return code }
-        let fkeys: [CGKeyCode] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
-        if k.hasPrefix("f"), let n = Int(k.dropFirst()), (1...12).contains(n) { return fkeys[n - 1] }
-        switch k {
-        case "enter", "return": return 36
-        case "tab": return 48
-        case "space": return 49
-        case "backspace": return 51
-        case "esc", "escape": return 53
-        case "del", "delete": return 117
-        case "ins", "help": return 114
-        case "home": return 115
-        case "end": return 119
-        case "pgup": return 116
-        case "pgdn": return 121
-        case "left": return 123
-        case "right": return 124
-        case "down": return 125
-        case "up": return 126
-        default: return nil
+    /// Types [s] as Unicode, independent of the keyboard layout.
+    static func text(_ s: String) {
+        let units = Array(s.utf16)
+        var i = 0
+        while i < units.count {
+            let chunk = Array(units[i..<min(i + 20, units.count)])
+            for isDown in [true, false] {
+                let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: isDown)
+                chunk.withUnsafeBufferPointer { e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: $0.baseAddress) }
+                e?.post(tap: .cghidEventTap)
+            }
+            i += 20
+            usleep(2000)
         }
     }
 
     /* ---------------------------------------------------------------- media keys */
 
+    /// NX_KEYTYPE_PLAY / NEXT / PREVIOUS: whatever app plays (Music, Spotify, a browser) reacts.
     static func media(_ k: String) {
+        let key: Int
         switch k {
-        case "next": systemKey(17)
-        case "prev": systemKey(18)
-        default: systemKey(16)
+        case "next": key = 17
+        case "prev": key = 18
+        default: key = 16
         }
-    }
-
-    /// NX_KEYTYPE_* special keys (play 16, next 17, previous 18, volume 0/1, mute 7), as the keyboard sends them.
-    private static func systemKey(_ code: Int) {
-        guard ensureTrusted() else { return }
         for isDown in [true, false] {
-            let data1 = (code << 16) | ((isDown ? 0xA : 0xB) << 8)
-            let e = NSEvent.otherEvent(with: .systemDefined, location: .zero,
-                                       modifierFlags: NSEvent.ModifierFlags(rawValue: isDown ? 0xA00 : 0xB00),
-                                       timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)
-            e?.cgEvent?.post(tap: .cghidEventTap)
-        }
-    }
-}
-
-enum Accessibility {
-    static var trusted: Bool { AXIsProcessTrusted() }
-
-    /// Shows the system dialog that leads to Privacy & Security → Accessibility.
-    static func prompt() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-    }
-
-    static func openSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
+            let flags = NSEvent.ModifierFlags(rawValue: isDown ? 0xA00 : 0xB00)
+            let data1 = (key << 16) | ((isDown ? 0xA : 0xB) << 8)
+            let ev = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0,
+                                        windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)
+            ev?.cgEvent?.post(tap: .cghidEventTap)
         }
     }
 }

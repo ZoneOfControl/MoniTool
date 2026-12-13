@@ -1,38 +1,30 @@
 #!/bin/bash
-# Builds "MoniTool Agent.app" and dist/MoniToolAgent-mac.zip. Needs the Xcode command line tools (xcode-select --install).
-#   ./build.sh                 # this Mac's architecture
-#   UNIVERSAL=1 ./build.sh     # Apple Silicon + Intel (needs full Xcode)
-#   SIGN_ID="Developer ID Application: …" ./build.sh   # sign for distribution; ad-hoc otherwise
+# Builds MoniTool.app (Apple Silicon + Intel) and dist/MoniToolAgent-mac.zip. Needs a Mac with Xcode or its command line tools.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=$(tr -d ' \n' < VERSION)
-OUT=../dist/mac
-APP="$OUT/MoniTool Agent.app"
+VER=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' ../agent/MoniTool.Agent.csproj | head -1)
+echo "== MoniTool Agent for macOS $VER"
 
-if [ "${UNIVERSAL:-0}" = 1 ]; then
-  swift build -c release --arch arm64 --arch x86_64
-  BIN=.build/apple/Products/Release/MoniToolAgent
-else
-  swift build -c release
-  BIN=$(swift build -c release --show-bin-path)/MoniToolAgent
-fi
+swift build -c release --arch arm64 --arch x86_64
+BIN=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/MoniToolAgent
 
-rm -rf "$APP"
+rm -rf dist
+APP=dist/MoniTool.app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/MoniToolAgent"
-sed "s/__VERSION__/$VERSION/g" Info.plist > "$APP/Contents/Info.plist"
+sed "s/__VERSION__/$VER/g" Info.plist > "$APP/Contents/Info.plist"
 
-# app icon from docs/icon-512.png
-ICONSET=$(mktemp -d)/AppIcon.iconset
+ICONSET=dist/AppIcon.iconset
 mkdir -p "$ICONSET"
-for s in 16 32 128 256; do
-  sips -z $s $s ../docs/icon-512.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s * 2)) $((s * 2)) ../docs/icon-512.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+for s in 16 32 128 256 512; do
+    sips -z $s $s ../docs/icon-512.png --out "$ICONSET/icon_${s}x${s}.png" > /dev/null
+    d=$((s * 2))
+    if [ $d -le 512 ]; then sips -z $d $d ../docs/icon-512.png --out "$ICONSET/icon_${s}x${s}@2x.png" > /dev/null; fi
 done
-cp ../docs/icon-512.png "$ICONSET/icon_512x512.png"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$ICONSET"
 
-codesign --force --sign "${SIGN_ID:--}" "$APP"
-rm -f ../dist/MoniToolAgent-mac.zip
-ditto -c -k --keepParent "$APP" ../dist/MoniToolAgent-mac.zip
-echo "built $APP ($VERSION) and dist/MoniToolAgent-mac.zip"
+# ad-hoc signature: Apple Silicon runs only signed code; without a Developer ID macOS asks once to "Open Anyway"
+codesign --force --deep --sign - "$APP"
+ditto -c -k --keepParent "$APP" dist/MoniToolAgent-mac.zip
+echo "== dist/MoniToolAgent-mac.zip"

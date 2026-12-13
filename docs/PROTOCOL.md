@@ -8,7 +8,7 @@ Agent answers (unicast) with JSON:
 ```json
 {"app":"monitool","v":1,"id":"<agent guid>","name":"MY-PC","port":47800,"ver":"1.0.0"}
 ```
-The macOS agent adds `"os":"macos"`.
+The macOS agent adds `"os":"mac"`.
 
 ## Session — WebSocket `ws://<pc>:47800/ws`
 First client message must be one of:
@@ -74,11 +74,11 @@ Server → client while subscribed, whenever it changes (checked every ~250 ms):
 `media` is absent when nothing plays; `art` and `icon` are image ids for `/img/{id}`.
 
 ## macOS agent differences
-- `sys.admin` is always true: sensors need no root. `gpus[0]` is the Apple GPU (`memUsed` = unified memory in use), `cpu.clock` the average clock of busy cores, `cpu.power` / `gpus[0].power` from IOReport; `coreTemps` is empty.
-- `fans` is empty on fanless Macs; `disks` is one row per physical drive; `fg.art` is always the app icon.
-- Deck: no `media` (macOS gives other apps no now-playing info); `pins` are the apps kept in the Dock;
-  `keys` combinations from the phone are Windows ones and are translated (ctrl → ⌘, `alt+tab` → ⌘Tab, `win+d` → F11 …);
-  `power` `screen` sleeps the display, `restart` / `shutdown` go through loginwindow.
+- `sys.admin` is always true: the sensors need no root. `gpus[0]` is the Apple GPU (`memUsed` = unified memory in use).
+- `cpu.clock` is the average clock of busy cores and `cpu.power` / `gpus[0].power` come from IOReport (Apple Silicon);
+  a value the system does not report (CPU power on M3 with macOS 27) is left out.
+- `fans` is empty on fanless Macs; `pins` are the apps kept in the Dock; `keys` combinations from the phone are
+  Windows ones and are translated (`alt+tab` → ⌘Tab, `win+d` → F11, `ctrl+c` → ⌘C …).
 
 ## Images — `GET /img/{id}`
 Header `Authorization: Bearer <token>`. Returns JPEG (wallpaper, game art) or PNG (app icons); 401 without a valid token.
