@@ -2,6 +2,7 @@ import Foundation
 import Darwin
 import IOKit
 import IOKit.ps
+import CMacSys
 
 /// Reads the Mac's counters and sensors once per interval and keeps the latest snapshot serialized
 /// (with and without the full sensor list) for the WebSocket clients.
@@ -23,6 +24,9 @@ final class Sampler {
     private var netRaw: [String: (UInt32, UInt32)] = [:]
     private var netTotal: (UInt64, UInt64) = (0, 0)
     private var prevDisk: (r: UInt64, w: UInt64, at: TimeInterval)?
+    /// SMC temperature keys of this model, listed once (which exist differs between every Mac).
+    private var smcTemps: [String] = []
+    private var minMax: [String: (min: Double, max: Double)] = [:]
 
     init(cfg: Config, visuals: Visuals) {
         self.cfg = cfg
@@ -40,6 +44,7 @@ final class Sampler {
     }
 
     private func loop() {
+        discoverSmc()
         while true {
             let start = Date()
             autoreleasepool { sample() }
@@ -48,8 +53,28 @@ final class Sampler {
         }
     }
 
+    private func discoverSmc() {
+        guard mt_smc_open() == 0 else { return }
+        var key = [CChar](repeating: 0, count: 5), type = [CChar](repeating: 0, count: 5)
+        for i in 0..<Int(mt_smc_key_count()) {
+            guard mt_smc_key_at(Int32(i), &key, &type) == 0 else { continue }
+            let k = String(cString: key)
+            var v = 0.0
+            if k.hasPrefix("T"), mt_smc_read(k, &v) == 0, v > 5, v < 130 { smcTemps.append(k) }
+        }
+        Log.write("smc: \(smcTemps.count) temperature keys")
+    }
+
     private func sample() {
         let hid = temps.read()
+        // Apple Silicon clocks and power (libIOReport); on macOS 27 / M3 only the GPU's energy counts
+        var pw = mt_power_t()
+        let havePower = mt_power(&pw) == 0
+        var smcT: [String: Double] = [:]
+        for k in smcTemps {
+            var v = 0.0
+            if mt_smc_read(k, &v) == 0, v > 5, v < 130 { smcT[k] = v }
+        }
         let fans = smc.fans()
         let (cores, total) = cpuLoad()
         let (cpuTemp, coreTemps) = cpuTemps(hid)
@@ -66,11 +91,21 @@ final class Sampler {
         var cpu: [String: Any] = ["name": Sampler.cpuName, "cores": cores, "coreTemps": coreTemps]
         if let total = total { cpu["load"] = r1(total) }
         if let t = cpuTemp { cpu["temp"] = r1(t) }
+        if havePower && pw.cpu_mhz > 0 { cpu["clock"] = pw.cpu_mhz.rounded() }
+        if havePower && pw.cpu_w >= 0 { cpu["power"] = r2(pw.cpu_w) }
         snap["cpu"] = cpu
-        if let g = gpu(hid) { snap["gpus"] = [g] }
+        if var g = gpu(hid) {
+            if havePower && pw.gpu_w >= 0 { g["power"] = r2(pw.gpu_w) }
+            snap["gpus"] = [g]
+        }
         if let ram = ram() { snap["ram"] = ram }
-        snap["disks"] = disks(hid)
-        snap["volumes"] = volumes()
+        let vols = volumes()
+        var dks = disks(hid)
+        if let root = vols.first, let u = root["used"] as? Int, let t = root["total"] as? Int, t > 0, !dks.isEmpty {
+            dks[0]["usedPct"] = r1(100 * Double(u) / Double(t))
+        }
+        snap["disks"] = dks
+        snap["volumes"] = vols
         snap["net"] = net()
         snap["fans"] = fans.map { ["name": $0.name, "rpm": $0.rpm.rounded()] }
         if let b = battery() { snap["battery"] = b }
@@ -83,6 +118,15 @@ final class Sampler {
         var sensors: [[String: Any]] = hid.map { ["hw": $0.group, "type": "Temperature", "name": $0.name, "value": r1($0.value)] }
         sensors += fans.map { ["hw": "SMC", "type": "Fan", "name": $0.name, "value": $0.rpm.rounded()] }
         sensors += cores.enumerated().map { ["hw": Sampler.cpuName, "type": "Load", "name": "CPU Core #\($0.offset + 1)", "value": $0.element] }
+        sensors += extraSensors(snap, pw: havePower ? pw : nil, smc: smcT)
+        for i in sensors.indices {
+            guard let v = sensors[i]["value"] as? Double else { continue }
+            let key = "\(sensors[i]["hw"] ?? "")|\(sensors[i]["type"] ?? "")|\(sensors[i]["name"] ?? "")"
+            let mm = minMax[key].map { (min($0.min, v), max($0.max, v)) } ?? (v, v)
+            minMax[key] = mm
+            sensors[i]["min"] = mm.0
+            sensors[i]["max"] = mm.1
+        }
         snap["sensors"] = sensors
         let f = (try? JSONSerialization.data(withJSONObject: snap)) ?? p
 
@@ -92,6 +136,54 @@ final class Sampler {
     }
 
     private func r1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+    private func r2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+
+    /// Sensors besides HID temperatures, fans and core loads: what the phone's sensor list shows on Windows too.
+    private func extraSensors(_ snap: [String: Any], pw: mt_power_t?, smc: [String: Double]) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        func add(_ hw: String, _ type: String, _ name: String, _ v: Double?) {
+            if let v, v.isFinite { out.append(["hw": hw, "type": type, "name": name, "value": r2(v)]) }
+        }
+        let cpu = snap["cpu"] as? [String: Any]
+        add(Sampler.cpuName, "Load", "CPU Total", cpu?["load"] as? Double)
+        add(Sampler.cpuName, "Temperature", "CPU", cpu?["temp"] as? Double)
+        if let pw {
+            if pw.ecpu_mhz > 0 { add(Sampler.cpuName, "Clock", "E-cores", pw.ecpu_mhz) }
+            if pw.pcpu_mhz > 0 { add(Sampler.cpuName, "Clock", "P-cores", pw.pcpu_mhz) }
+            if pw.cpu_w >= 0 { add(Sampler.cpuName, "Power", "CPU Package", pw.cpu_w) }
+            if pw.ane_w >= 0 { add(Sampler.cpuName, "Power", "Neural Engine", pw.ane_w) }
+            if pw.dram_w >= 0 { add(Sampler.cpuName, "Power", "DRAM", pw.dram_w) }
+        }
+        if let g = (snap["gpus"] as? [[String: Any]])?.first {
+            let n = g["name"] as? String ?? "GPU"
+            add(n, "Load", "GPU Core", g["load"] as? Double)
+            add(n, "Power", "GPU", g["power"] as? Double)
+            add(n, "SmallData", "GPU Memory Used", g["memUsed"] as? Double)
+        }
+        if let ram = snap["ram"] as? [String: Any], let u = ram["used"] as? UInt64, let t = ram["total"] as? UInt64 {
+            add("Memory", "Load", "Memory", ram["load"] as? Double)
+            add("Memory", "Data", "Memory Used", Double(u) / 1_073_741_824)
+            add("Memory", "Data", "Memory Available", Double(t > u ? t - u : 0) / 1_073_741_824)
+        }
+        for d in snap["disks"] as? [[String: Any]] ?? [] {
+            let n = d["name"] as? String ?? "SSD"
+            add(n, "Throughput", "Read Rate", d["read"] as? Double)
+            add(n, "Throughput", "Write Rate", d["write"] as? Double)
+            add(n, "Load", "Used Space", d["usedPct"] as? Double)
+        }
+        if let net = snap["net"] as? [String: Any] {
+            add("Network", "Throughput", "Download Speed", net["down"] as? Double)
+            add("Network", "Throughput", "Upload Speed", net["up"] as? Double)
+        }
+        if let b = snap["battery"] as? [String: Any] {
+            add("Battery", "Level", "Charge Level", b["percent"] as? Double)
+            add("Battery", "Power", "Charge/Discharge Rate", b["rate"] as? Double)
+        }
+        var pstr = 0.0
+        if mt_smc_read("PSTR", &pstr) == 0, pstr > 0, pstr < 1000 { add("SMC", "Power", "System Total", pstr) }
+        for k in smc.keys.sorted() { add("SMC", "Temperature", k, smc[k]) }
+        return out
+    }
 
     /* ---------------- CPU ---------------- */
 

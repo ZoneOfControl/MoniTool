@@ -7,8 +7,11 @@ let package = Package(
     name: "MoniToolAgent",
     platforms: [.macOS(.v13)],
     targets: [
+        // SMC key enumeration and Apple Silicon power/clocks (libIOReport) in plain C.
+        .target(name: "CMacSys", path: "Sources/CMacSys", linkerSettings: [.linkedFramework("IOKit")]),
         .executableTarget(
             name: "MoniToolAgent",
+            dependencies: ["CMacSys"],
             path: "Sources/MoniToolAgent",
             linkerSettings: [
                 .linkedFramework("AppKit"),

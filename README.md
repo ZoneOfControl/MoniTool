@@ -33,6 +33,19 @@
 ### Видалення
 На ПК: значок MoniTool → зніміть «Запускати разом з Windows», потім «Вийти»; видаліть папки `%LOCALAPPDATA%\Programs\MoniTool` і `%APPDATA%\MoniTool`. На телефоні: видаліть додаток як звичайно.
 
+## Мак (macOS 13+)
+
+Агент для macOS — застосунок у рядку меню, сумісний з тим самим телефонним застосунком і протоколом.
+
+1. Завантажте `MoniToolAgent-mac.zip` з [релізів](https://github.com/ZoneOfControl/MoniTool/releases) (тестова збірка — реліз `mac-dev`), розпакуйте й запустіть **MoniTool**. Агент запропонує перенестися в «Програми».
+2. Перший запуск: macOS попросить підтвердити відкриття (застосунок не підписаний сертифікатом Apple): «Системні параметри» → «Приватність і безпека» → «Усе одно відкрити».
+3. Агент покаже 6-значний код, а Мак зʼявиться в списку на телефоні, як ПК.
+4. Тачпад, клавіатура й медіакнопки з телефона потребують дозволу «Універсальний доступ» (агент попросить його сам або через меню).
+
+Що показує Мак: навантаження CPU загальне й по ядрах, частоти E- і P-ядер, температури CPU, GPU і SSD, навантаження, памʼять і споживання GPU, споживання всього Мака, памʼять, SSD, мережа й пінг, аптайм, топ процесів, батарея, вентилятори (на MacBook Air їх немає) і всі датчики SMC та SoC. Усе без прав адміністратора. Споживання CPU на M3 з macOS 27 недоступне: система віддає для нього нулі.
+
+Налаштування й токени телефонів: `~/Library/Application Support/MoniTool/` (`config.json`, `agent.log`).
+
 ## Що показує
 
 - **CPU:** навантаження загальне й по ядрах, температура (пакет і кожне ядро), частота, потужність, напруга.
@@ -83,6 +96,7 @@
 | Папка | Що там |
 |---|---|
 | `agent/` | Windows-агент: C# .NET 8, WinForms tray, Kestrel WebSocket, LibreHardwareMonitor |
+| `mac/` | macOS-агент: Swift (+ трохи C для SMC і IOReport), рядок меню; збирається на GitHub Actions |
 | `android/` | Android-додаток: Kotlin, Jetpack Compose, OkHttp |
 | `docs/PROTOCOL.md` | Протокол обміну агент ⇄ телефон |
 | `docs/PRIVACY.md` | Політика конфіденційності (потрібна для Google Play) |
@@ -96,6 +110,14 @@ cd agent
 dotnet run -c Release
 # окремий .exe без потреби ставити .NET:
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ../dist/agent
+```
+
+### Агент (macOS)
+Збирається сам на GitHub Actions (`.github/workflows/mac-agent.yml`). Локально потрібні Command Line Tools (`xcode-select --install`):
+```sh
+cd mac
+swift build -c release && .build/release/MoniToolAgent   # швидка перевірка
+./build.sh                                               # universal MoniTool.app і dist/MoniToolAgent-mac.zip (потрібен Xcode)
 ```
 
 ### Android
@@ -119,6 +141,7 @@ powershell -File tools/release.ps1 -Notes "Що нового"
 ### Тест протоколу без телефона
 ```powershell
 node tools/test_agent.mjs <код з вікна агента>
+python3 tools/test_agent.py <код з вікна агента>   # без залежностей, зручно на Маку
 ```
 
 ## Публікація в Google Play — чекліст
