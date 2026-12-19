@@ -106,7 +106,7 @@ cd android
 ./gradlew assembleGithubRelease  # APK для GitHub Releases, оновлюється сам
 ./gradlew bundlePlayRelease      # .aab для Google Play: без самооновлення й дозволу REQUEST_INSTALL_PACKAGES
 ```
-APK для GitHub підписується ключем з `android/keystore.properties`, а без нього — debug-ключем цього ПК (`%USERPROFILE%\.android\debug.keystore`).
+APK для GitHub завжди підписується debug-ключем цього ПК (`%USERPROFILE%\.android\debug.keystore`), а `.aab` для Play — ключем з `android/keystore.properties`.
 Android встановлює оновлення лише з тим самим ключем, тож **збережіть копію цього файлу**: без нього користувачам доведеться перевстановити додаток.
 
 ### Реліз
@@ -122,14 +122,38 @@ node tools/test_agent.mjs <код з вікна агента>
 ```
 
 ## Публікація в Google Play — чекліст
-- [ ] Акаунт розробника Google Play (одноразово $25). Для особистих акаунтів потрібне закрите тестування: 12 тестувальників протягом 14 днів.
-- [ ] Ключ підпису (upload key) → `keystore.properties` (не комітити!) і Play App Signing.
-- [ ] `./gradlew bundleRelease` → завантажити `.aab`.
-- [ ] Політика конфіденційності на публічному URL (наприклад, GitHub Pages з `docs/PRIVACY.md`).
-- [ ] Data safety: «дані не збираються й не передаються третім особам».
-- [ ] Скриншоти телефону й планшета, іконка 512×512 (`docs/icon-512.png`), feature graphic 1024×500.
-- [ ] Посилання на завантаження агента для Windows в описі (GitHub Releases).
-- [ ] Монетизація: `Pro.kt` уже ділить функції на безкоштовні й Pro. Для продажу треба підключити Google Play Billing.
+- [x] Акаунт розробника Google Play.
+- [x] Збірка `play`: без самооновлення й дозволу REQUEST_INSTALL_PACKAGES, targetSdk 36.
+- [x] Демо-режим («Немає ПК поруч? Спробуйте демо»), щоб рецензент Google бачив робочий додаток без ПК.
+- [x] Pro через Google Play Billing (лише збірка `play`, у версії з GitHub усе безкоштовно).
+- [ ] Upload key (див. нижче) і Play App Signing.
+- [ ] У Play Console: Монетизація → Продукти → Разові продукти → створити продукт з ID `pro` і ціною, активувати.
+- [ ] `./gradlew bundlePlayRelease` → `app/build/outputs/bundle/playRelease/app-play-release.aab` → завантажити в закрите тестування.
+- [ ] Закрите тестування MoniTool: 12 тестувальників протягом 14 днів (для особистого акаунта, для кожного додатка окремо).
+- [ ] Політика конфіденційності на публічному URL (наприклад, `https://github.com/ZoneOfControl/MoniTool/blob/main/docs/PRIVACY.md`) і email у розділі «Контакт».
+- [ ] App access: «Функції доступні без входу. Без ПК натисніть „Немає ПК поруч? Спробуйте демо“ на першому екрані».
+- [ ] Data safety: дані не збираються й не передаються третім особам; покупки обробляє Google Play.
+- [ ] Скриншоти телефона й планшета (зручно знімати в демо-режимі), іконка 512×512 (`docs/icon-512.png`), feature graphic 1024×500.
+- [ ] Посилання на агенти для Windows і macOS в описі (GitHub Releases).
+
+### Ключ для Google Play (upload key)
+Створюється один раз на вашому ПК. Збережіть файл і паролі в надійному місці: без них не вийде завантажити оновлення.
+```powershell
+keytool -genkeypair -v -keystore $env:USERPROFILE\monitool-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+Потім створіть `android/keystore.properties` (він у `.gitignore`, не комітьте його):
+```
+storeFile=C:/Users/<ви>/monitool-upload.jks
+storePassword=...
+keyAlias=upload
+keyPassword=...
+```
+Цей ключ підписує лише збірку `play`. APK для GitHub і далі підписується debug-ключем ПК, тож у людей він оновлюється як раніше.
+
+### Платні функції (Pro)
+Безкоштовно: дашборд з основними віджетами, один ПК, скін Glass, гучність, «Зараз грає», медіаклавіші, програми з панелі задач, живлення.
+Pro (разова покупка `pro`): трекпад, клавіатура й хоткеї, усі датчики, топ процесів, кілька ПК, усі скіни, фон за грою, оновлення 4 рази на секунду.
+Усе це описано в одному місці: `android/app/src/main/java/com/monitool/app/data/Pro.kt`.
 
 ## Ліцензії сторонніх компонентів
 - [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor): MPL-2.0
