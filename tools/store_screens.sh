@@ -9,7 +9,9 @@ pkg=com.monitool.app
 if [ "$kind" = tablet ]; then
   adb shell wm size 2560x1600
   adb shell wm density 320
+  adb shell settings put system accelerometer_rotation 0
   adb shell settings put system user_rotation 1
+  adb shell wm user-rotation lock 1 >/dev/null 2>&1 || true
 else
   adb shell wm size reset
   adb shell wm density reset
@@ -59,9 +61,12 @@ adb shell am start -n $pkg/.MainActivity >/dev/null
 shot 1-connect 4
 tap_text "No PC nearby"
 shot 2-dashboard 8                      # let the sparklines fill
-adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 250
-shot 3-remote 3
-adb shell input swipe $((W * 15 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250
+for _ in 1 2 3; do  # to the remote page; a big screen can miss the first swipe
+  adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 400; sleep 2
+  [ -n "$(find_text "Midnight Drive")" ] && break
+done
+shot 3-remote 2
+adb shell input swipe $((W * 15 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 400
 sleep 5                                  # controls hide by themselves
 tap_text "Sensors" && shot 4-sensors 3 && adb shell input keyevent KEYCODE_BACK
 sleep 5
