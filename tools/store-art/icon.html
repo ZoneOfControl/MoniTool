@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><body style="margin:0;background:#000">
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <radialGradient id="bg" cx="35%" cy="25%" r="90%">
+  <stop offset="0" stop-color="#2a1a44"/><stop offset="0.55" stop-color="#150d22"/><stop offset="1" stop-color="#08050d"/>
+ </radialGradient>
+ <linearGradient id="ln" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#3EE6C4"/><stop offset="0.5" stop-color="#5FB4FF"/><stop offset="1" stop-color="#C78BFF"/>
+ </linearGradient>
+ <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>
+</defs>
+<rect width="512" height="512" fill="url(#bg)"/>
+<g stroke="#ffffff" stroke-opacity="0.06" stroke-width="2">
+ <line x1="64" y1="152" x2="448" y2="152"/><line x1="64" y1="256" x2="448" y2="256"/><line x1="64" y1="360" x2="448" y2="360"/>
+</g>
+<polyline points="72,288 168,288 210,170 282,382 330,232 360,288 440,288" fill="none" stroke="url(#ln)" stroke-width="40"
+  stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)" opacity="0.85"/>
+<polyline points="72,288 168,288 210,170 282,382 330,232 360,288 440,288" fill="none" stroke="url(#ln)" stroke-width="30"
+  stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="440" cy="288" r="22" fill="#C78BFF"/><circle cx="440" cy="288" r="9" fill="#fff"/>
+</svg></body></html>
