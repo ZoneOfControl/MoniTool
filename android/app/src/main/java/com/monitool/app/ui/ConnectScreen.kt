@@ -80,6 +80,7 @@ fun ConnectScreen(
     onScan: () -> Unit, onOpen: (SavedPc) -> Unit, onForget: (SavedPc) -> Unit,
     onPair: (host: String, port: Int, name: String, id: String, code: String) -> Unit,
     onPairManual: (address: String, code: String) -> Unit,
+    onDemo: () -> Unit,
 ) {
     var pairing by remember { mutableStateOf<PairTarget?>(null) }
     var manual by remember { mutableStateOf(false) }
@@ -93,6 +94,9 @@ fun ConnectScreen(
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("MoniTool", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light)
             Text(S.tagline, color = C.dim, fontSize = 15.sp)
+            // first thing visible without a PC: lets anyone (and the Google Play review) see the app working
+            if (saved.isEmpty()) Text(S.tryDemo, color = C.cpu, fontSize = 15.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onDemo).padding(vertical = 6.dp))
 
             if (lastError != null) {
                 GlassCard(Modifier.fillMaxWidth()) { Text(lastError.message, color = C.warn, fontSize = 14.sp) }
@@ -144,6 +148,8 @@ fun ConnectScreen(
 
             Text(S.enterIp, color = C.cpu, fontSize = 14.sp,
                 modifier = Modifier.clickable { manual = true }.padding(vertical = 6.dp))
+            if (saved.isNotEmpty()) Text(S.tryDemo, color = C.dim, fontSize = 14.sp,
+                modifier = Modifier.clickable(onClick = onDemo).padding(vertical = 6.dp))
         }
     }
 

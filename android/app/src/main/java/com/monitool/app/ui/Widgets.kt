@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.os.BatteryManager
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -82,6 +83,9 @@ class WidgetEnv(
     val loadImage: suspend (String) -> Bitmap?,
     val send: Send,
     val onVolume: (Double) -> Unit,
+    /** True for a widget whose Pro feature is not unlocked: it shows a lock instead. */
+    val locked: (WidgetType) -> Boolean = { false },
+    val onPro: () -> Unit = {},
 )
 
 
@@ -89,6 +93,7 @@ class WidgetEnv(
 fun WidgetContent(w: Widget, env: WidgetEnv, modifier: Modifier) {
     val s = env.snap
     val tiny = w.span.w == 1
+    if (env.locked(w.type)) { ProLockCard(env.onPro, modifier); return }
     when (w.type) {
         WidgetType.CLOCK -> ClockCard(env.state, s, env.rtt, modifier)
         WidgetType.ANALOG -> AnalogClockWidget(modifier)
@@ -129,6 +134,15 @@ fun WidgetContent(w: Widget, env: WidgetEnv, modifier: Modifier) {
             }
         }
         WidgetType.POWER -> DeckGate(env.deck, modifier) { PowerCard(env.send, modifier) }
+    }
+}
+
+/** In place of a Pro widget that is not unlocked: tap to see Pro. */
+@Composable
+private fun ProLockCard(onPro: () -> Unit, modifier: Modifier) {
+    SkinCard(modifier.clickable(onClick = onPro)) {
+        Text("🔒 Pro", color = LocalSkin.current.dim, fontSize = 13.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
     }
 }
 

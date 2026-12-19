@@ -1,0 +1,31 @@
+MoniTool turns your phone into a live dashboard for your Windows PC or Mac. See temperatures, load, clocks, fans and network at a glance, and control music, volume and apps from the couch.
+
+WHAT YOU SEE
+• CPU: total and per-core load, temperatures, clock, power
+• GPU (NVIDIA, AMD, Intel): load, core and hotspot temperature, VRAM, clocks, power, fan
+• RAM, disks (fill, SSD/HDD temperature, read/write speed)
+• Network: download/upload speed, internet ping, jitter, packet loss, phone-to-PC latency
+• Motherboard fans, laptop battery, top processes, and the full sensor list with max values
+
+YOUR DASHBOARD, YOUR WAY
+• Several swipeable pages with resizable widgets on a grid, like your home screen
+• 26 widgets: clocks, calendar, stopwatch, CPU, GPU, RAM, network, cores, disks, fans, ping, now playing, volume, apps, trackpad, keyboard, hotkeys, media keys, power and more
+• Portrait and landscape, perfect for an old phone or tablet next to your monitor
+
+REMOTE FOR YOUR PC
+• Now playing from any Windows player (Spotify, browser, Media Player) with ⏮ ⏯ ⏭
+• PC volume slider, and your phone's volume buttons control the PC too
+• Launch pinned taskbar apps with one tap
+• Sleep, restart or shut down the PC
+
+HOW IT WORKS
+Install the free MoniTool Agent on your PC (Windows 10/11 or macOS) from the link in the app. Your phone finds the PC on the same Wi-Fi network; enter the 6-digit pairing code once and it reconnects by itself. Data stays on your local network: no account, no cloud, no ads.
+
+No PC handy? Tap "Try the demo" to explore the app with a simulated PC.
+
+MONITOOL PRO (one-time purchase)
+• Trackpad, keyboard and hotkeys to control the PC from your phone
+• Multiple PCs
+• Faster refresh (down to 250 ms) and the full sensor list
+• Top processes widget
+• All skins and dynamic backgrounds

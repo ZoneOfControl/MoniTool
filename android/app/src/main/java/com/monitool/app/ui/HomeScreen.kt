@@ -193,6 +193,12 @@ fun HomeScreen(
                 }
             }
 
+            // the strip under the grid brings the controls back even when widgets fill every cell
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
+                    .pointerInput(editing) { detectTapGestures { if (!editing) controls = !controls } },
+            )
+
             // page dots
             if (layout.pages.size > 1) Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
@@ -246,8 +252,9 @@ fun HomeScreen(
                 .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume(); lastTouch = android.os.SystemClock.uptimeMillis() } },
         )
 
-        if (catalog) Catalog(onDismiss = { catalog = false }) { t ->
+        if (catalog) Catalog(env.locked, onDismiss = { catalog = false }) { t ->
             catalog = false
+            if (env.locked(t)) { env.onPro(); return@Catalog }
             val p = currentPage ?: return@Catalog
             updatePage(p.id) { it + Layout.widget(t) }
         }
@@ -529,7 +536,7 @@ private fun RemoveBadge(color: Color, modifier: Modifier, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Catalog(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit) {
+private fun Catalog(locked: (WidgetType) -> Boolean, onDismiss: () -> Unit, onPick: (WidgetType) -> Unit) {
     val sk = LocalSkin.current
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xF2141018)) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
@@ -547,7 +554,7 @@ private fun Catalog(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit) {
                         SizePreview(t.def, sk.cpu)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(t.title, color = Color.White, fontSize = 16.sp)
+                            Text(t.title + if (locked(t)) " · Pro" else "", color = Color.White, fontSize = 16.sp)
                             Text(t.hint, color = C.dim, fontSize = 12.sp)
                         }
                         Text(S.from(t.min.toString()), color = C.dim, fontSize = 11.sp)

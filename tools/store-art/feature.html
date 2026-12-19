@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><head><style>
+body{margin:0;width:1024px;height:500px;overflow:hidden;font-family:"DejaVu Sans",Arial,sans-serif;
+ background:radial-gradient(circle at 22% 30%,#2a1a44 0,#150d22 45%,#08050d 100%);color:#fff;position:relative}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:100% 100px;background-position:0 50px}
+svg.pulse{position:absolute;left:0;top:0}
+.t{position:absolute;left:462px;top:118px}
+h1{margin:0;font-size:84px;font-weight:800;letter-spacing:-2px;
+ background:linear-gradient(90deg,#3EE6C4,#5FB4FF 55%,#C78BFF);-webkit-background-clip:text;color:transparent}
+p{margin:10px 0 0;font-size:31px;color:#e8e0f5;font-weight:600;line-height:1.25}
+.chips{margin-top:30px;display:flex;gap:10px}
+.c{padding:8px 13px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:18px;font-weight:700}
+.c b{font-weight:800}
+</style></head><body><div class="grid"></div>
+<svg class="pulse" width="1024" height="500"><defs>
+<linearGradient id="ln" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3EE6C4"/><stop offset=".5" stop-color="#5FB4FF"/><stop offset="1" stop-color="#C78BFF"/></linearGradient>
+<filter id="g" x="-30%" y="-50%" width="160%" height="200%"><feGaussianBlur stdDeviation="12"/></filter></defs>
+<polyline points="-20,270 120,270 175,130 265,400 325,205 362,270 430,270" fill="none" stroke="url(#ln)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" filter="url(#g)" opacity=".85"/>
+<polyline points="-20,270 120,270 175,130 265,400 325,205 362,270 430,270" fill="none" stroke="url(#ln)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="430" cy="270" r="17" fill="#C78BFF"/><circle cx="430" cy="270" r="7" fill="#fff"/></svg>
+<div class="t"><h1>MoniTool</h1><p>Your PC's vitals and controls,<br>right on your phone</p>
+<div class="chips"><span class="c" style="color:#3EE6C4">CPU</span><span class="c" style="color:#5FB4FF">GPU</span><span class="c" style="color:#9fa8ff">RAM</span><span class="c" style="color:#C78BFF">🎵 Media</span><span class="c" style="color:#ffb86b">Temps</span></div></div>
+</body></html>

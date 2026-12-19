@@ -5,8 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Release signing: create android/keystore.properties (never commit it) with
-// storeFile=..., storePassword=..., keyAlias=..., keyPassword=...
+// Upload key for Google Play: create android/keystore.properties (never commit it) with
+// storeFile=..., storePassword=..., keyAlias=..., keyPassword=... It signs the play build only.
 val keystoreProps = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -28,14 +28,6 @@ android {
         versionName = appVersion
     }
 
-    // github: the APK on GitHub Releases, updates itself from there (needs REQUEST_INSTALL_PACKAGES).
-    // play: the Google Play build, updated by Play only (Play forbids self-updating and that permission).
-    flavorDimensions += "store"
-    productFlavors {
-        create("github") { dimension = "store"; buildConfigField("boolean", "SELF_UPDATE", "true") }
-        create("play") { dimension = "store"; buildConfigField("boolean", "SELF_UPDATE", "false") }
-    }
-
     signingConfigs {
         if (keystoreProps.isNotEmpty()) create("release") {
             storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
@@ -45,11 +37,30 @@ android {
         }
     }
 
+    // github: the APK on GitHub Releases, updates itself from there (needs REQUEST_INSTALL_PACKAGES).
+    // play: the Google Play build, updated by Play only (Play forbids self-updating and that permission).
+    flavorDimensions += "store"
+    productFlavors {
+        // PAYWALL: Pro features need the "pro" purchase; only the play build can sell it, so the GitHub build stays free.
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "PAYWALL", "false")
+            // always this PC's debug key: the same key as every APK published so far, so phones keep updating
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "PAYWALL", "true")
+            // the upload key from keystore.properties; Play re-signs with its own app signing key
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
     buildTypes {
         release {
-            // Without keystore.properties the release APK is signed with this PC's debug key, the same key
-            // as every APK published so far: Android installs an update only when the key matches.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // signing comes from the flavor (above): github = debug key, play = upload key
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -76,4 +87,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Google Play Billing for the Pro purchase: the play build only
+    "playImplementation"("com.android.billingclient:billing:9.2.1")
 }

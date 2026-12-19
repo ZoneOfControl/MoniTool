@@ -50,7 +50,7 @@ private sealed interface Row_ {
 }
 
 @Composable
-fun SensorsScreen(snap: Snapshot?, settings: Settings, locked: Boolean, onBack: () -> Unit) {
+fun SensorsScreen(snap: Snapshot?, settings: Settings, locked: Boolean, onPro: () -> Unit, onBack: () -> Unit) {
     val rows = buildList<Row_> {
         snap?.top?.takeIf { it.isNotEmpty() }?.let { top ->
             add(Row_.Head(S.topProcesses))
@@ -70,7 +70,7 @@ fun SensorsScreen(snap: Snapshot?, settings: Settings, locked: Boolean, onBack: 
             Text(S.allSensors, color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f))
         }
         if (locked) {
-            GlassCard(Modifier.fillMaxWidth()) { Text(S.sensorsPro, color = Color.White) }
+            GlassCard(Modifier.fillMaxWidth().clickable(onClick = onPro)) { Text(S.sensorsPro, color = Color.White) }
             return
         }
         if (rows.isEmpty()) {
