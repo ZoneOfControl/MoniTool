@@ -39,11 +39,15 @@ find_text() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F "text=\"$1" | head -1 \
     | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9]*' | tr '\n' ' ' \
-    | awk 'NF==4 { printf "%d %d", ($1+$3)/2, ($2+$4)/2 }'
+    | awk 'NF==4 { printf "%d %d", ($1+$3)/2, ($2+$4)/2 }' || true
 }
 tap_text() {
   local p; p=$(find_text "$1")
   if [ -z "$p" ]; then adb shell input tap $((W / 2)) $((H * 97 / 100)); sleep 1; p=$(find_text "$1"); fi
+  for _ in 1 2 3; do  # further down a scrolling screen?
+    [ -n "$p" ] && break
+    adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 300; sleep 1; p=$(find_text "$1")
+  done
   [ -n "$p" ] || { echo "no '$1' on screen"; return 1; }
   adb shell input tap $p
 }
