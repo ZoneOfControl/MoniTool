@@ -13,8 +13,8 @@ if [ "$kind" = tablet ]; then
   adb shell settings put system user_rotation 1
   adb shell wm user-rotation lock 1 >/dev/null 2>&1 || true
 else
-  adb shell wm size reset
-  adb shell wm density reset
+  adb shell wm size 1080x2160   # Play wants the long side at most twice the short one
+  adb shell wm density 420
 fi
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put global window_animation_scale 0
