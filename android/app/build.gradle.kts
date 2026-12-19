@@ -32,8 +32,17 @@ android {
     // play: the Google Play build, updated by Play only (Play forbids self-updating and that permission).
     flavorDimensions += "store"
     productFlavors {
-        create("github") { dimension = "store"; buildConfigField("boolean", "SELF_UPDATE", "true") }
-        create("play") { dimension = "store"; buildConfigField("boolean", "SELF_UPDATE", "false") }
+        // PAYWALL: Pro features need the "pro" purchase; only the play build can sell it, so the GitHub build stays free.
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "PAYWALL", "false")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "PAYWALL", "true")
+        }
     }
 
     signingConfigs {
@@ -76,4 +85,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Google Play Billing for the Pro purchase: the play build only
+    "playImplementation"("com.android.billingclient:billing:9.2.1")
 }

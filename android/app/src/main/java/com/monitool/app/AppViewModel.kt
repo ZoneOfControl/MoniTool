@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.monitool.app.i18n.S
 
@@ -29,7 +30,24 @@ enum class Screen { Connect, Dashboard, Sensors, Settings }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
-    val pro = Pro(app, BuildConfig.DEBUG)
+    val pro = Pro(app, BuildConfig.DEBUG, BuildConfig.PAYWALL)
+    /** Google Play Billing in the play build; null in the GitHub build. */
+    val store = com.monitool.app.data.createStore(app) { owned -> pro.setPro(owned) }
+
+    /** The Pro sheet: shown from a locked feature or from Settings. */
+    private val _showPro = MutableStateFlow(false)
+    val showPro: StateFlow<Boolean> = _showPro
+    fun openPro() { if (pro.paywall) { _showPro.value = true; store?.restore() } }
+    fun closePro() { _showPro.value = false }
+
+    fun buyPro(activity: android.app.Activity) {
+        if (store?.buy(activity) != true) toast(S.storeUnavailable)
+    }
+
+    /** Settings with locked choices replaced by free ones: what the dashboard and the agent use. */
+    val effectiveSettings: StateFlow<com.monitool.app.data.Settings> =
+        combine(prefs.settings, pro.unlocked) { s, _ -> pro.effective(s) }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, pro.effective(prefs.settings.value))
     val client = AgentClient(viewModelScope) { pc ->
         prefs.savePc(pc)
         prefs.lastPcId = pc.id
@@ -83,7 +101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startBackgroundLoop() = viewModelScope.launch {
         combine(
             client.snapshot.map { it?.wall to it?.fg }.distinctUntilChanged(),
-            prefs.settings.map { it.bgMode to it.customBgVersion }.distinctUntilChanged(),
+            effectiveSettings.map { it.bgMode to it.customBgVersion }.distinctUntilChanged(),
             portrait,
             client.state,
             kotlinx.coroutines.flow.flow { while (true) { emit(Unit); kotlinx.coroutines.delay(5000) } }, // expire sticky game art
@@ -95,7 +113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 t == null -> Unit // no data yet: keep whatever is shown
                 t.id.startsWith("custom:") -> _bg.value = images.custom(prefs.settings.value.customBgVersion)?.let { BgImage(t.id, it, false) }
                 _bg.value?.key == t.id -> Unit
-                pc != null -> images.get(pc, t.id)?.let { _bg.value = BgImage(t.id, it, t.icon) }
+                pc != null && pc.id != com.monitool.app.data.Demo.ID -> images.get(pc, t.id)?.let { _bg.value = BgImage(t.id, it, t.icon) }
             }
         }
     }
@@ -103,6 +121,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** An image from the connected PC (album art, app icons), cached by id. */
     suspend fun image(id: String): android.graphics.Bitmap? {
         val pc = (client.state.value as? ConnState.Connected)?.pc ?: return null
+        if (pc.id == com.monitool.app.data.Demo.ID) return null
         return images.get(pc, id)
     }
 
@@ -114,7 +133,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // the chosen language; Compose texts read it and redraw when it changes
         viewModelScope.launch { prefs.settings.collect { com.monitool.app.i18n.I18n.lang = com.monitool.app.i18n.Lang.resolve(it.lang) } }
         startBackgroundLoop()
-        client.setRate(prefs.settings.value.rateMs)
+        store?.start()
+        // the agent sends at the effective rate: back to 1 s if Pro goes away (refund, demo left)
+        viewModelScope.launch { effectiveSettings.map { it.rateMs }.distinctUntilChanged().collect { client.setRate(it) } }
+        // the demo PC shows every Pro feature
+        viewModelScope.launch { client.state.collect { st -> pro.setDemo((st as? ConnState.Connected)?.pc?.id == com.monitool.app.data.Demo.ID) } }
         val last = prefs.pcs.value.firstOrNull { it.id == prefs.lastPcId }
         if (last != null && prefs.settings.value.autoConnect) open(last)
         scan()
@@ -266,7 +289,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         go(Screen.Dashboard)
     }
 
+    /** The demo PC: generated data, so the app can be tried without a PC and agent. */
+    fun demo() {
+        client.connect(com.monitool.app.data.Demo.pc)
+        go(Screen.Dashboard)
+    }
+
+    /** Free: one PC. Pairing another one asks for Pro. */
+    private fun anotherPcLocked(id: String, host: String): Boolean =
+        !pro.has(com.monitool.app.data.Feature.MULTI_PC) && prefs.pcs.value.any { it.id != id && it.host != host }
+
     fun pair(host: String, port: Int, name: String, id: String, code: String) {
+        if (anotherPcLocked(id, host)) { openPro(); return }
         client.pair(SavedPc(id = id.ifEmpty { "$host:$port" }, name = name, host = host, port = port, token = ""), code)
         go(Screen.Dashboard)
     }
@@ -274,6 +308,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun pairManual(address: String, code: String) {
         val host = address.substringBefore(":").trim()
         val port = address.substringAfter(":", "").toIntOrNull() ?: AGENT_PORT
+        if (anotherPcLocked("", host)) { openPro(); return }
         pair(host, port, host, "", code)
     }
 
@@ -288,7 +323,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setRate(ms: Int) {
+        if (ms < 1000 && !pro.has(com.monitool.app.data.Feature.FAST_REFRESH)) { openPro(); return }
         prefs.updateSettings { it.copy(rateMs = ms) }
-        client.setRate(ms)
     }
 }

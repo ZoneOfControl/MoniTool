@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = C.cpu)) {
                 val bg by vm.background.collectAsStateWithLifecycle()
-                val st by vm.prefs.settings.collectAsStateWithLifecycle()
+                val st by vm.effectiveSettings.collectAsStateWithLifecycle()
                 val conf = androidx.compose.ui.platform.LocalConfiguration.current
                 androidx.compose.runtime.LaunchedEffect(conf.orientation) {
                     vm.setPortrait(conf.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE)
@@ -132,6 +132,9 @@ private fun App(vm: AppViewModel) {
     val found by vm.found.collectAsStateWithLifecycle()
     val scanning by vm.scanning.collectAsStateWithLifecycle()
     val isPro by vm.pro.isPro.collectAsStateWithLifecycle()
+    val unlocked by vm.pro.unlocked.collectAsStateWithLifecycle()
+    val effective by vm.effectiveSettings.collectAsStateWithLifecycle()
+    val showPro by vm.showPro.collectAsStateWithLifecycle()
     val activity = androidx.compose.ui.platform.LocalContext.current as MainActivity
 
     DisposableEffect(screen, settings.keepScreenOn) {
@@ -148,30 +151,36 @@ private fun App(vm: AppViewModel) {
     val update by vm.update.collectAsStateWithLifecycle()
     update?.let { com.monitool.app.ui.UpdateDialog(it, onUpdate = vm::startUpdate, onLater = vm::dismissUpdate) }
 
+    if (showPro) {
+        val price by (vm.store?.price ?: kotlinx.coroutines.flow.MutableStateFlow(null)).collectAsStateWithLifecycle()
+        com.monitool.app.ui.ProDialog(isPro, price, onBuy = { vm.buyPro(activity) }, onRestore = { vm.store?.restore() }, onDismiss = vm::closePro)
+    }
+
     when (screen) {
         Screen.Connect -> ConnectScreen(
             saved = pcs, found = found, scanning = scanning, lastError = failed,
             onScan = vm::scan, onOpen = vm::open, onForget = vm::forget,
-            onPair = vm::pair, onPairManual = vm::pairManual,
+            onPair = vm::pair, onPairManual = vm::pairManual, onDemo = vm::demo,
         )
         Screen.Dashboard -> {
             BackHandler { vm.leave() }
             val deck by vm.client.deck.collectAsStateWithLifecycle()
             val layout by vm.prefs.layout.collectAsStateWithLifecycle()
-            val env = WidgetEnv(state, snap, hist, rtt, settings, deck, vm::image, vm.client::cmd,
-                onVolume = { v -> vm.client.optimisticVolume(v); vm.client.cmd("vol", "v" to v) })
+            val env = WidgetEnv(state, snap, hist, rtt, effective, deck, vm::image, vm.client::cmd,
+                onVolume = { v -> vm.client.optimisticVolume(v); vm.client.cmd("vol", "v" to v) },
+                locked = { t -> !unlocked && !vm.pro.has(t) }, onPro = vm::openPro)
             HomeScreen(env, layout, vm::updateLayout,
                 onSensors = { vm.go(Screen.Sensors) }, onSettings = { vm.go(Screen.Settings) }, onLeave = vm::leave,
                 onPage = vm::onPage)
         }
         Screen.Sensors -> {
             BackHandler { vm.go(Screen.Dashboard) }
-            SensorsScreen(snap, settings, locked = !vm.pro.has(Feature.ALL_SENSORS)) { vm.go(Screen.Dashboard) }
+            SensorsScreen(snap, effective, locked = !unlocked && !vm.pro.has(Feature.ALL_SENSORS), onPro = vm::openPro) { vm.go(Screen.Dashboard) }
         }
         Screen.Settings -> {
             BackHandler { vm.go(Screen.Dashboard) }
             val checking by vm.checking.collectAsStateWithLifecycle()
-            SettingsScreen(settings, vm.pro.has(Feature.FAST_REFRESH), isPro, checking, onCheckUpdate = { vm.checkUpdate(manual = true) },
+            SettingsScreen(settings, unlocked, isPro, vm.pro.paywall, onPro = vm::openPro, checking = checking, onCheckUpdate = { vm.checkUpdate(manual = true) },
                 onRate = vm::setRate, onChange = vm.prefs::updateSettings,
                 onPickImage = vm::setCustomBackground) { vm.go(Screen.Dashboard) }
         }

@@ -118,12 +118,14 @@ class AgentClient(
     /** Subscribe to {"t":"deck"} (now playing, volume, taskbar apps) while the remote is open. */
     fun setDeck(on: Boolean) {
         wantDeck = on
+        if (isDemo) _deck.value = if (on) Demo.deck(demoVol, demoMute, demoPlaying) else null
         ws?.send(JSONObject().put("t", "deck").put("on", on).toString())
     }
 
     /** One remote command, e.g. cmd("keys", "k" to "win+d"). See docs/PROTOCOL.md. */
     fun cmd(action: String, vararg args: Pair<String, Any>) {
         if (_state.value !is ConnState.Connected) return
+        if (isDemo) { demoCmd(action, args.toMap()); return }
         val o = JSONObject().put("t", "cmd").put("a", action)
         args.forEach { (k, v) -> o.put(k, v) }
         ws?.send(o.toString())
@@ -139,10 +141,12 @@ class AgentClient(
         val my = ++gen
         loop?.cancel()
         ws?.cancel()
+        ws = null
         _snap.value = null
         _history.value = History()
         _deck.value = null
-        loop =scope.launch {
+        if (pc.id == Demo.ID) { loop = startDemo(my); return }
+        loop = scope.launch {
             var backoff = 1000L
             while (isActive && gen == my) {
                 _state.value = ConnState.Connecting(pc.name)
@@ -179,6 +183,50 @@ class AgentClient(
         }
     }
 
+    private fun onSnapshot(s: Snapshot) {
+        _snap.value = s
+        _history.value = _history.value.push(
+            mapOf(
+                "cpu" to s.cpu?.load?.toFloat(),
+                "cpuTemp" to s.cpu?.temp?.toFloat(),
+                "gpu" to s.gpus.firstOrNull()?.load?.toFloat(),
+                "gpuTemp" to s.gpus.firstOrNull()?.temp?.toFloat(),
+                "ram" to s.ram?.load?.toFloat(),
+                "down" to s.net?.down?.toFloat(),
+                "up" to s.net?.up?.toFloat(),
+                "ping" to s.net?.ping?.toFloat(),
+            ),
+        )
+    }
+
+    val isDemo get() = target?.id == Demo.ID
+    private var demoVol = 0.42
+    private var demoMute = false
+    private var demoPlaying = true
+
+    /** The demo PC: snapshots and remote state generated on the phone, no network at all. */
+    private fun startDemo(my: Int) = scope.launch {
+        _state.value = ConnState.Connected(Demo.pc)
+        // a short history up front, so the sparklines are not empty on the first screen
+        repeat(HISTORY / 3) { onSnapshot(Demo.snapshot(false)) }
+        while (isActive && gen == my) {
+            onSnapshot(Demo.snapshot(wantSensors))
+            _deck.value = if (wantDeck) Demo.deck(demoVol, demoMute, demoPlaying) else null
+            _rtt.value = 3.0 + Math.random() * 2
+            delay(rateMs.toLong())
+        }
+    }
+
+    /** The few remote commands the demo can answer: volume, mute, play/pause. The rest do nothing. */
+    private fun demoCmd(action: String, args: Map<String, Any>) {
+        when (action) {
+            "vol" -> (args["v"] as? Number)?.let { demoVol = it.toDouble(); demoMute = false }
+            "mute" -> demoMute = !demoMute
+            "media" -> if (args["k"] == "play") demoPlaying = !demoPlaying
+        }
+        if (wantDeck) _deck.value = Demo.deck(demoVol, demoMute, demoPlaying)
+    }
+
     private inner class Listener(
         val my: Int,
         val closed: kotlinx.coroutines.CompletableDeferred<String?>,
@@ -199,20 +247,7 @@ class AgentClient(
             val o = runCatching { JSONObject(text) }.getOrNull() ?: return
             when (o.optString("t")) {
                 "snap" -> {
-                    val s = parseSnapshot(o)
-                    _snap.value = s
-                    _history.value = _history.value.push(
-                        mapOf(
-                            "cpu" to s.cpu?.load?.toFloat(),
-                            "cpuTemp" to s.cpu?.temp?.toFloat(),
-                            "gpu" to s.gpus.firstOrNull()?.load?.toFloat(),
-                            "gpuTemp" to s.gpus.firstOrNull()?.temp?.toFloat(),
-                            "ram" to s.ram?.load?.toFloat(),
-                            "down" to s.net?.down?.toFloat(),
-                            "up" to s.net?.up?.toFloat(),
-                            "ping" to s.net?.ping?.toFloat(),
-                        ),
-                    )
+                    onSnapshot(parseSnapshot(o))
                 }
                 "deck" -> _deck.value = parseDeck(o)
                 "pong" -> pings.remove(o.optInt("n"))?.let { _rtt.value = (System.nanoTime() - it) / 1e6 }

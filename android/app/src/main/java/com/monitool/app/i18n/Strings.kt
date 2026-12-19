@@ -123,6 +123,48 @@ object S {
     )
     val enterIp get() = tr("Enter IP manually", "Ввести IP вручну", "Ввести IP вручную", "IP manuell eingeben",
         "Introducir IP manualmente", "Inserisci IP manualmente", "Digitar IP manualmente")
+    /* ------------------------------------------------------------------ Pro */
+    val proShort get() = tr("All sensors, several PCs, skins, trackpad and keyboard", "Усі датчики, кілька ПК, скіни, трекпад і клавіатура",
+        "Все датчики, несколько ПК, скины, трекпад и клавиатура", "Alle Sensoren, mehrere PCs, Skins, Trackpad und Tastatur",
+        "Todos los sensores, varios PC, skins, trackpad y teclado", "Tutti i sensori, più PC, skin, trackpad e tastiera",
+        "Todos os sensores, vários PCs, skins, trackpad e teclado")
+    val proActive get() = tr("Pro is active. Thank you!", "Pro активовано. Дякуємо!", "Pro активирован. Спасибо!", "Pro ist aktiv. Danke!",
+        "Pro está activo. ¡Gracias!", "Pro è attivo. Grazie!", "O Pro está ativo. Obrigado!")
+    val proOnce get() = tr("One purchase, yours forever:", "Одна покупка, назавжди:", "Одна покупка, навсегда:", "Einmal kaufen, für immer:",
+        "Un solo pago, para siempre:", "Un solo acquisto, per sempre:", "Uma compra, para sempre:")
+    val proFeatures: List<String> get() = listOf(
+        tr("Trackpad, keyboard and hotkeys for the PC", "Трекпад, клавіатура й хоткеї для ПК", "Трекпад, клавиатура и хоткеи для ПК",
+            "Trackpad, Tastatur und Hotkeys für den PC", "Trackpad, teclado y atajos para el PC", "Trackpad, tastiera e scorciatoie per il PC",
+            "Trackpad, teclado e atalhos para o PC"),
+        tr("Every sensor: fans, voltages, SSD…", "Усі датчики: вентилятори, напруги, SSD…", "Все датчики: вентиляторы, напряжения, SSD…",
+            "Alle Sensoren: Lüfter, Spannungen, SSD…", "Todos los sensores: ventiladores, voltajes, SSD…", "Tutti i sensori: ventole, tensioni, SSD…",
+            "Todos os sensores: ventoinhas, tensões, SSD…"),
+        tr("Top processes", "Топ процесів", "Топ процессов", "Top-Prozesse", "Procesos principales", "Processi principali", "Principais processos"),
+        tr("Several PCs", "Кілька ПК", "Несколько ПК", "Mehrere PCs", "Varios PC", "Più PC", "Vários PCs"),
+        tr("All skins", "Усі скіни", "Все скины", "Alle Skins", "Todos los skins", "Tutte le skin", "Todas as skins"),
+        tr("Background that follows the game", "Фон, що змінюється за грою", "Фон, который меняется под игру", "Hintergrund passend zum Spiel",
+            "Fondo que sigue al juego", "Sfondo che segue il gioco", "Fundo que acompanha o jogo"),
+        tr("Refresh 4 times a second", "Оновлення 4 рази на секунду", "Обновление 4 раза в секунду", "Aktualisierung 4-mal pro Sekunde",
+            "Actualización 4 veces por segundo", "Aggiornamento 4 volte al secondo", "Atualização 4 vezes por segundo"),
+    )
+    val restoreHint get() = tr("Bought on another phone? Tap “Restore”.", "Купували на іншому телефоні? Натисніть «Відновити».",
+        "Покупали на другом телефоне? Нажмите «Восстановить».", "Auf einem anderen Handy gekauft? Tippen Sie auf „Wiederherstellen“.",
+        "¿Lo compraste en otro teléfono? Toca «Restaurar».", "Acquistato su un altro telefono? Tocca «Ripristina».",
+        "Comprou em outro telefone? Toque em “Restaurar”.")
+    fun buyFor(price: String) = tr("Buy for $price", "Купити за $price", "Купить за $price", "Für $price kaufen",
+        "Comprar por $price", "Acquista a $price", "Comprar por $price")
+    val buy get() = tr("Buy", "Купити", "Купить", "Kaufen", "Comprar", "Acquista", "Comprar")
+    val restore get() = tr("Restore", "Відновити", "Восстановить", "Wiederherstellen", "Restaurar", "Ripristina", "Restaurar")
+    val more get() = tr("More", "Докладніше", "Подробнее", "Mehr", "Más", "Altro", "Mais")
+    val storeUnavailable get() = tr("Google Play is not answering yet. Try again in a minute.",
+        "Google Play поки не відповідає. Спробуйте за хвилину.", "Google Play пока не отвечает. Попробуйте через минуту.",
+        "Google Play antwortet noch nicht. Versuchen Sie es in einer Minute erneut.",
+        "Google Play aún no responde. Inténtalo en un minuto.", "Google Play non risponde ancora. Riprova tra un minuto.",
+        "O Google Play ainda não respondeu. Tente de novo em um minuto.")
+
+    val tryDemo get() = tr("No PC nearby? Try the demo", "Немає ПК поруч? Спробуйте демо", "Нет ПК рядом? Попробуйте демо",
+        "Kein PC in der Nähe? Demo ausprobieren", "¿Sin PC cerca? Prueba la demo", "Nessun PC vicino? Prova la demo",
+        "Sem PC por perto? Experimente a demo")
     fun connectingTo(name: String) = tr("Connecting to $name", "Підключення до $name", "Подключение к $name", "Verbinden mit $name",
         "Conectar con $name", "Connessione a $name", "Conectar a $name")
     val connectByIp get() = tr("Connect by IP", "Підключення за IP", "Подключение по IP", "Per IP verbinden",

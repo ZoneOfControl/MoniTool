@@ -80,6 +80,7 @@ fun ConnectScreen(
     onScan: () -> Unit, onOpen: (SavedPc) -> Unit, onForget: (SavedPc) -> Unit,
     onPair: (host: String, port: Int, name: String, id: String, code: String) -> Unit,
     onPairManual: (address: String, code: String) -> Unit,
+    onDemo: () -> Unit,
 ) {
     var pairing by remember { mutableStateOf<PairTarget?>(null) }
     var manual by remember { mutableStateOf(false) }
@@ -144,6 +145,8 @@ fun ConnectScreen(
 
             Text(S.enterIp, color = C.cpu, fontSize = 14.sp,
                 modifier = Modifier.clickable { manual = true }.padding(vertical = 6.dp))
+            Text(S.tryDemo, color = C.dim, fontSize = 14.sp,
+                modifier = Modifier.clickable(onClick = onDemo).padding(vertical = 6.dp))
         }
     }
 

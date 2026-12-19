@@ -41,12 +41,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monitool.app.BuildConfig
 import com.monitool.app.data.BgMode
+import com.monitool.app.data.isDynamic
 import com.monitool.app.data.Settings
 import com.monitool.app.i18n.S
 
 @Composable
 fun SettingsScreen(
-    s: Settings, fastAllowed: Boolean, isPro: Boolean, checking: Boolean, onCheckUpdate: () -> Unit,
+    s: Settings, unlocked: Boolean, isPro: Boolean, paywall: Boolean, onPro: () -> Unit,
+    checking: Boolean, onCheckUpdate: () -> Unit,
     onRate: (Int) -> Unit, onChange: ((Settings) -> Settings) -> Unit,
     onPickImage: (android.net.Uri) -> Unit, onBack: () -> Unit,
 ) {
@@ -60,6 +62,17 @@ fun SettingsScreen(
             Row {
                 Text(S.back, color = C.cpu, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 16.dp, top = 4.dp, bottom = 4.dp))
                 Text(S.settings, color = Color.White, fontSize = 20.sp)
+            }
+
+            /* ---- Pro (Google Play build) ---- */
+            if (paywall) GlassCard(Modifier.fillMaxWidth().clickable(onClick = onPro)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("MoniTool Pro", color = Color.White, fontSize = 16.sp)
+                        Text(if (isPro) S.proActive else S.proShort, color = C.dim, fontSize = 12.sp)
+                    }
+                    if (!isPro) Text(S.more, color = C.cpu, fontSize = 14.sp)
+                }
             }
 
             /* ---- language ---- */
@@ -89,7 +102,10 @@ fun SettingsScreen(
                     Text(S.skinDesign, color = Color.White, fontSize = 16.sp)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Skins.all.forEach { sk ->
-                            SkinPreview(sk, selected = s.skin == sk.id.name) { onChange { it.copy(skin = sk.id.name) } }
+                            val locked = !unlocked && sk.id != SkinId.GLASS
+                            SkinPreview(sk, selected = s.skin == sk.id.name, locked = locked) {
+                                if (locked) onPro() else onChange { it.copy(skin = sk.id.name) }
+                            }
                         }
                     }
                 }
@@ -102,14 +118,15 @@ fun SettingsScreen(
                     BgMode.entries.forEach { m ->
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
-                                if (m == BgMode.CUSTOM) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                if (!unlocked && m.isDynamic) onPro()
+                                else if (m == BgMode.CUSTOM) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 else onChange { it.copy(bgMode = m) }
                             }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(s.bgMode == m, null, colors = RadioButtonDefaults.colors(selectedColor = C.cpu))
                             Column(Modifier.padding(start = 8.dp).weight(1f)) {
-                                Text(m.title, color = Color.White, fontSize = 15.sp)
+                                Text(m.title + if (!unlocked && m.isDynamic) " · Pro" else "", color = Color.White, fontSize = 15.sp)
                                 Text(m.hint, color = C.dim, fontSize = 12.sp)
                             }
                             if (m == BgMode.CUSTOM && s.bgMode == BgMode.CUSTOM) Text(S.change, color = C.cpu, fontSize = 13.sp)
@@ -128,18 +145,18 @@ fun SettingsScreen(
                     Text(S.refreshRate, color = Color.White, fontSize = 16.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(250, 500, 1000, 2000).forEach { ms ->
-                            val enabled = ms >= 1000 || fastAllowed
+                            val enabled = ms >= 1000 || unlocked
                             val sel = s.rateMs == ms
                             Text(
                                 if (ms < 1000) "$ms ${S.ms}" else "${ms / 1000} ${S.sec}",
                                 color = if (sel) Color.Black else if (enabled) Color.White else C.dim,
                                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) C.cpu else Color(0x22FFFFFF))
-                                    .clickable(enabled) { onRate(ms) }
+                                    .clickable { if (enabled) onRate(ms) else onPro() }
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
                     }
-                    if (!fastAllowed) Text(S.fastInPro, color = C.dim, fontSize = 12.sp)
+                    if (!unlocked) Text(S.fastInPro, color = C.dim, fontSize = 12.sp)
                 }
             }
             GlassCard(Modifier.fillMaxWidth()) {
@@ -190,7 +207,7 @@ fun SettingsScreen(
 
 /** Live mini-preview of a skin: its background, a card and its gauge. */
 @Composable
-private fun SkinPreview(sk: Skin, selected: Boolean, onClick: () -> Unit) {
+private fun SkinPreview(sk: Skin, selected: Boolean, locked: Boolean, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(150.dp).clickable(onClick = onClick)) {
         Box(
             Modifier.size(150.dp, 110.dp).clip(RoundedCornerShape(14.dp))
@@ -220,7 +237,7 @@ private fun SkinPreview(sk: Skin, selected: Boolean, onClick: () -> Unit) {
                 }
             }
         }
-        Text(sk.id.title, color = if (selected) C.cpu else Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(sk.id.title + if (locked) " · Pro" else "", color = if (selected) C.cpu else Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
