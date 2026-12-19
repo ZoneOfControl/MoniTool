@@ -7,11 +7,9 @@ mkdir -p "$out"
 pkg=com.monitool.app
 
 if [ "$kind" = tablet ]; then
-  adb shell wm size 2560x1600
+  # 16:9 landscape as the natural orientation: Play wants 16:9 tablet shots, and no rotation keeps taps simple
+  adb shell wm size 2560x1440
   adb shell wm density 320
-  adb shell settings put system accelerometer_rotation 0
-  adb shell settings put system user_rotation 1
-  adb shell wm user-rotation lock 1 >/dev/null 2>&1 || true
 else
   adb shell wm size 1080x2160   # Play wants the long side at most twice the short one
   adb shell wm density 420
@@ -34,7 +32,6 @@ adb install -r "$apk" >/dev/null
 adb shell pm clear $pkg >/dev/null
 size=$(adb shell wm size | tail -1 | grep -o '[0-9]*x[0-9]*')
 W=${size%x*}; H=${size#*x}
-if [ "$kind" = tablet ] && [ "$W" -lt "$H" ]; then t=$W; W=$H; H=$t; fi
 
 shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$out/$1.png"; echo "shot $1"; }
 
