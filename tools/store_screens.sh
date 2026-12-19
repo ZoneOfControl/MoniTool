@@ -26,6 +26,8 @@ adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 
 adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 >/dev/null
 adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
 
+# no "Viewing full screen" hint over the app
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$apk" >/dev/null
 adb shell pm clear $pkg >/dev/null
 size=$(adb shell wm size | tail -1 | grep -o '[0-9]*x[0-9]*')
@@ -43,7 +45,8 @@ find_text() {
 }
 tap_text() {
   local p; p=$(find_text "$1")
-  if [ -z "$p" ]; then adb shell input tap $((W / 2)) $((H * 97 / 100)); sleep 1; p=$(find_text "$1"); fi
+  # controls hidden? the strip under the grid brings them back (off-centre, clear of the page dots)
+  if [ -z "$p" ]; then adb shell input tap $((W / 5)) $((H - 20)); sleep 1; p=$(find_text "$1"); fi
   for _ in 1 2 3; do  # further down a scrolling screen?
     [ -n "$p" ] && break
     adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 300; sleep 1; p=$(find_text "$1")

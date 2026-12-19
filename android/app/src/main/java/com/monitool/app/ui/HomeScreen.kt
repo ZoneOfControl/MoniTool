@@ -193,6 +193,12 @@ fun HomeScreen(
                 }
             }
 
+            // the strip under the grid brings the controls back even when widgets fill every cell
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
+                    .pointerInput(editing) { detectTapGestures { if (!editing) controls = !controls } },
+            )
+
             // page dots
             if (layout.pages.size > 1) Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
